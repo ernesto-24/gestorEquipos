@@ -1,0 +1,397 @@
+@startuml
+' Gestor de Equipos · Diagrama de clases (MVVM + Retrofit/DiceBear + Room)
+skinparam classAttributeIconSize 0
+skinparam nodesep 30
+skinparam ranksep 50
+skinparam defaultFontName Arial
+skinparam packageStyle rectangle
+set separator none
+hide empty members
+
+title Gestor de Equipos · Diagrama de clases (MVVM + DiceBear + Room)
+
+' =====================================================================
+'  VISTA
+' =====================================================================
+package "ui.pantallas  (View · Compose)" #F3F7FF {
+  class AppNavegacion <<Composable>>
+  class AccesoScreen <<Composable>>
+  class MisProyectosScreen <<Composable>>
+  class ProyectoScreen <<Composable>>
+  class TareaScreen <<Composable>>
+  class CierreCicloScreen <<Composable>>
+  class PremiumScreen <<Composable>>
+  class ElegirAvatarScreen <<Composable>> <<nueva>>
+  class AvatarUsuario <<Composable>> {
+    + AvatarUsuario(usuario: Usuario, tamano: Dp)
+    .. muestra el PNG o, si no hay, las iniciales ..
+  }
+}
+
+' =====================================================================
+'  VIEWMODEL
+' =====================================================================
+package "ui.viewmodel  (ViewModel)" #EAF4FF {
+  class AccesoViewModel {
+    + estado: StateFlow<AccesoUiState>
+    + iniciarSesion(correo: String, contrasena: String)
+    + registrarse(nombre: String, correo: String, contrasena: String)
+  }
+  class MisProyectosViewModel {
+    + estado: StateFlow<MisProyectosUiState>
+    + crearProyecto(nombre: String)
+    + cerrarSesion()
+  }
+  class ProyectoViewModel {
+    + estado: StateFlow<ProyectoUiState>
+    + agregarMiembro(correo: String)
+    + abrirCiclo(meta: String, inicio: LocalDate, fin: LocalDate, coordinadorId: String)
+    + crearTarea(titulo: String, fechaLimite: LocalDate)
+    + configurar(plantillaId: String?, recompensas: Boolean)
+  }
+  class TareaViewModel {
+    + estado: StateFlow<TareaUiState>
+    + asignar(usuarioId: String)
+    + votar(nivelId: String)
+    + entregar(mensaje: String, adjuntos: List<Adjunto>)
+    + revisar(entregaId: String, aprobada: Boolean)
+  }
+  class CierreCicloViewModel {
+    + estado: StateFlow<CierreCicloUiState>
+    + cerrarCiclo(cicloId: String)
+  }
+  class PremiumViewModel {
+    + mejorarAPremium()
+  }
+  class AvatarViewModel {
+    + estado: StateFlow<AvatarUiState>
+    + avatarDe(usuario: Usuario): StateFlow<ByteArray?>
+    + previsualizar(estilo: EstiloAvatar)
+    + guardarEstilo(estilo: EstiloAvatar)
+  }
+  class "<<data>> *UiState" as UiState {
+    + cargando: Boolean
+    + error: String?
+    + datos de la pantalla...
+  }
+  class FabricaViewModel <<ViewModelProvider.Factory>> {
+    + create(clase): ViewModel
+  }
+}
+
+' =====================================================================
+'  MODELO
+' =====================================================================
+package "modelo  (Model · dominio)" #F2FBF4 {
+  class Usuario <<data>> {
+    + id: String
+    + nombre: String
+    + correo: String
+    + plan: TipoPlan
+    + estiloAvatar: EstiloAvatar
+  }
+  enum EstiloAvatar {
+    ADVENTURER("adventurer")
+    BOTTTS("bottts")
+    FUN_EMOJI("fun-emoji")
+    LORELEI("lorelei")
+    INITIALS("initials")
+    --
+    + valorApi: String
+  }
+  enum TipoPlan {
+    GRATIS
+    PREMIUM
+    --
+    + maxProyectos: Int?
+    + conAnuncios: Boolean
+  }
+  class Proyecto <<data>> {
+    + id: String
+    + nombre: String
+    + creador: Usuario
+    + miembros: List<Usuario>
+    + plantilla: PlantillaPesos?
+    + recompensasActivas: Boolean
+    + ciclos: List<Ciclo>
+  }
+  class Ciclo <<data>> {
+    + id: String
+    + meta: String
+    + inicio: LocalDate
+    + fin: LocalDate
+    + coordinador: Usuario
+    + tareas: List<Tarea>
+    + cerrado: Boolean
+    + metaCumplida: Boolean
+  }
+  class Tarea <<data>> {
+    + id: String
+    + titulo: String
+    + fechaLimite: LocalDate
+    + responsable: Usuario?
+    + peso: NivelPeso?
+    + cantidadVotos: Int
+    + entregas: List<Entrega>
+    + estado: EstadoTarea
+    + fueATiempo(): Boolean
+  }
+  enum EstadoTarea {
+    PENDIENTE
+    EN_PROGRESO
+    EN_REVISION
+    HECHA
+  }
+  class Entrega <<data>> {
+    + id: String
+    + autor: Usuario
+    + mensaje: String
+    + fecha: LocalDateTime
+    + adjuntos: List<Adjunto>
+    + revisor: Usuario?
+    + aprobada: Boolean?
+  }
+  class Adjunto <<data>> {
+    + tipo: TipoAdjunto
+    + contenido: String
+  }
+  enum TipoAdjunto {
+    PDF
+    ENLACE
+    NOTA
+  }
+  class PlantillaPesos <<data>> {
+    + id: String
+    + nombre: String
+    + niveles: List<NivelPeso>
+  }
+  class NivelPeso <<data>> {
+    + id: String
+    + etiqueta: String
+    + valor: Int
+  }
+  class InformeContribucion <<data>> {
+    + usuario: Usuario
+    + tareasHechas: Int
+    + porcentajeATiempo: Double
+    + puntos: Int?
+    + racha: Int?
+  }
+}
+
+' =====================================================================
+'  REPOSITORIOS
+' =====================================================================
+package "datos.repositorio" #FFF8EC {
+  class SesionRepositorio {
+    + usuarioActual: StateFlow<Usuario?>
+    + iniciarSesion(correo, contrasena): Usuario?
+    + registrarse(nombre, correo, contrasena): Usuario
+    + cerrarSesion()
+    + mejorarAPremium()
+    - hash(contrasena: String): String
+  }
+  class ProyectoRepositorio {
+    + misProyectos(usuarioId: String): Flow<List<Proyecto>>
+    + proyecto(id: String): Flow<Proyecto?>
+    + crearProyecto(nombre: String, creador: Usuario)
+    + agregarMiembro(proyectoId: String, correo: String)
+    + abrirCiclo(...)
+    + cerrarCiclo(cicloId: String)
+    + informe(proyectoId: String): Flow<List<InformeContribucion>>
+  }
+  class TareaRepositorio {
+    + tarea(id: String): Flow<Tarea?>
+    + crearTarea(cicloId, titulo, fechaLimite)
+    + asignar(tareaId, usuarioId)
+    + votar(tareaId, usuarioId, nivelId)
+    + entregar(tareaId, autorId, mensaje, adjuntos)
+    + revisar(entregaId, revisorId, aprobada)
+  }
+  class AvatarRepositorio {
+    + avatar(usuario: Usuario): Flow<ByteArray?>
+    + previsualizar(semilla: String, estilo: EstiloAvatar): ByteArray?
+    + cambiarEstilo(usuarioId: String, estilo: EstiloAvatar)
+  }
+  note bottom of AvatarRepositorio
+    1. Busca en Room (caché).
+    2. Si no está o cambió el estilo → Retrofit.
+    3. Guarda el PNG en Room.
+    4. Sin internet → devuelve lo guardado.
+  end note
+  class Mapeadores <<object>> {
+    + Entity.aModelo()
+    + Modelo.aEntity()
+  }
+}
+
+' =====================================================================
+'  REMOTO · RETROFIT → DICEBEAR
+' =====================================================================
+package "datos.remoto  (Retrofit → DiceBear)" #FDF2F2 {
+  interface DiceBearApi <<Retrofit>> {
+    + @GET("9.x/{estilo}/png")
+    + avatar(@Path estilo: String,
+    \t@Query seed: String,
+    \t@Query size: Int = 128): ResponseBody
+  }
+  class ClienteRetrofit <<object>> {
+    + BASE_URL = "https://api.dicebear.com/"
+    + api: DiceBearApi
+    .. OkHttp con timeout de 10 s ..
+  }
+}
+
+' =====================================================================
+'  LOCAL · ROOM
+' =====================================================================
+package "datos.local  (Room / SQLite)" #F4F0FB {
+  abstract class AppDatabase <<@Database>> {
+    + usuarioDao(): UsuarioDao
+    + proyectoDao(): ProyectoDao
+    + cicloDao(): CicloDao
+    + tareaDao(): TareaDao
+    + entregaDao(): EntregaDao
+    + avatarDao(): AvatarDao
+  }
+  interface UsuarioDao <<@Dao>> {
+    + buscarPorCorreo(correo): UsuarioEntity?
+    + insertar(u: UsuarioEntity)
+    + actualizarEstiloAvatar(id, estilo)
+  }
+  interface ProyectoDao <<@Dao>> {
+    + observarDeUsuario(usuarioId): Flow<List<ProyectoConMiembros>>
+    + insertar(p: ProyectoEntity)
+    + agregarMiembro(m: MiembroEntity)
+  }
+  interface "CicloDao · TareaDao · EntregaDao" as OtrosDao <<@Dao>> {
+    + observar...(): Flow<...>
+    + insertar / actualizar
+  }
+  interface AvatarDao <<@Dao>> {
+    + observar(usuarioId): Flow<AvatarEntity?>
+    + buscar(usuarioId): AvatarEntity?
+    + guardar(a: AvatarEntity)  «REPLACE»
+    + borrarViejos(antesDe: Long)
+  }
+  class Convertidores <<@TypeConverter>> {
+    + localDateAString / stringALocalDate
+    + localDateTimeALong / longALocalDateTime
+  }
+  class CargadorDatosIniciales <<RoomDatabase.Callback>> {
+    + onCreate(db)
+    .. copia DatosEjemplo a Room
+    la primera vez que se abre la app ..
+  }
+  class "<<@Entity>> *Entity" as Entidades {
+    UsuarioEntity, PlantillaEntity, NivelPesoEntity,
+    ProyectoEntity, MiembroEntity, CicloEntity,
+    TareaEntity, EntregaEntity, AdjuntoEntity,
+    AvatarEntity  «caché»
+  }
+}
+
+package "datos" #EEEEEE {
+  class DatosEjemplo <<object>> {
+    .. solo para la carga inicial ..
+  }
+}
+
+package "di" #EEEEEE {
+  class GestorEquiposApp <<Application>> {
+    + contenedor: ContenedorApp
+  }
+  class ContenedorApp {
+    + baseDatos: AppDatabase
+    + api: DiceBearApi
+    + sesionRepositorio
+    + proyectoRepositorio
+    + tareaRepositorio
+    + avatarRepositorio
+  }
+}
+
+' ---------------------------------------------------------------------
+'  Relaciones
+' ---------------------------------------------------------------------
+AppNavegacion --> AccesoScreen
+AppNavegacion --> MisProyectosScreen
+AppNavegacion --> ProyectoScreen
+AppNavegacion --> TareaScreen
+AppNavegacion --> CierreCicloScreen
+AppNavegacion --> PremiumScreen
+AppNavegacion --> ElegirAvatarScreen
+
+AccesoScreen ..> AccesoViewModel
+MisProyectosScreen ..> MisProyectosViewModel
+ProyectoScreen ..> ProyectoViewModel
+TareaScreen ..> TareaViewModel
+CierreCicloScreen ..> CierreCicloViewModel
+PremiumScreen ..> PremiumViewModel
+ElegirAvatarScreen ..> AvatarViewModel
+AvatarUsuario ..> AvatarViewModel
+MisProyectosScreen ..> AvatarUsuario
+ProyectoScreen ..> AvatarUsuario
+TareaScreen ..> AvatarUsuario
+
+AccesoViewModel --> SesionRepositorio
+MisProyectosViewModel --> ProyectoRepositorio
+MisProyectosViewModel --> SesionRepositorio
+ProyectoViewModel --> ProyectoRepositorio
+TareaViewModel --> TareaRepositorio
+CierreCicloViewModel --> ProyectoRepositorio
+PremiumViewModel --> SesionRepositorio
+AvatarViewModel --> AvatarRepositorio
+AccesoViewModel ..> UiState
+FabricaViewModel ..> ContenedorApp
+
+SesionRepositorio --> UsuarioDao
+ProyectoRepositorio --> ProyectoDao
+ProyectoRepositorio --> OtrosDao
+TareaRepositorio --> OtrosDao
+AvatarRepositorio --> AvatarDao
+AvatarRepositorio --> UsuarioDao
+AvatarRepositorio --> DiceBearApi
+ProyectoRepositorio ..> Mapeadores
+TareaRepositorio ..> Mapeadores
+
+ClienteRetrofit ..> DiceBearApi : crea
+
+AppDatabase *-- UsuarioDao
+AppDatabase *-- ProyectoDao
+AppDatabase *-- OtrosDao
+AppDatabase *-- AvatarDao
+AppDatabase ..> Convertidores
+AppDatabase ..> CargadorDatosIniciales
+CargadorDatosIniciales ..> DatosEjemplo
+AvatarDao ..> Entidades
+ProyectoDao ..> Entidades
+
+GestorEquiposApp *-- ContenedorApp
+ContenedorApp ..> AppDatabase
+ContenedorApp ..> ClienteRetrofit
+
+Proyecto "1" *-- "*" Ciclo
+Proyecto o-- "1..*" Usuario : miembros
+Proyecto --> "0..1" PlantillaPesos
+Ciclo "1" *-- "*" Tarea
+Tarea "1" *-- "*" Entrega
+Tarea --> "0..1" NivelPeso : peso
+Tarea --> EstadoTarea
+Entrega "1" *-- "*" Adjunto
+Adjunto --> TipoAdjunto
+PlantillaPesos "1" *-- "1..*" NivelPeso
+Usuario --> TipoPlan
+Usuario --> EstiloAvatar
+InformeContribucion --> Usuario
+
+note as N1
+  <b>Flujo MVVM</b>
+  Pantalla → ViewModel → Repositorio → Room (y Retrofit solo para avatares).
+  Las pantallas observan <b>Flow</b> de Room: al guardar algo, se actualizan solas.
+  ..
+  <b>Room local</b>: proyectos, ciclos, tareas y entregas (ya no se usa DatosEjemplo en las pantallas).
+  <b>Room caché</b>: tabla avatares con el PNG de DiceBear. Sin internet se muestra el guardado;
+  si nunca se descargó, AvatarUsuario dibuja las iniciales.
+end note
+@enduml

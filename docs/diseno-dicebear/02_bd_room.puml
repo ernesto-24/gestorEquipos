@@ -1,0 +1,136 @@
+@startuml
+' Gestor de Equipos · Base de datos local Room (versión DiceBear)
+skinparam linetype ortho
+skinparam nodesep 45
+skinparam ranksep 55
+skinparam defaultFontName Arial
+hide circle
+hide empty members
+
+title Base de datos local Room · gestor_equipos.db\n<size:11>id: String (UUID) · fechas: LocalDate como String y LocalDateTime como Long · enums como String</size>
+
+package "Datos de la app (Room local)" #F2FBF4 {
+  entity "usuarios\n<<UsuarioEntity>>" as usuarios {
+    * id : String <<PK>>
+    --
+    * nombre : String
+    * correo : String <<unique>>
+    * contrasenaHash : String  (SHA-256 + sal)
+    * sal : String
+    * plan : String  (GRATIS / PREMIUM)
+    * estiloAvatar : String = "adventurer"
+  }
+  entity "plantillas_peso\n<<PlantillaEntity>>" as plantillas {
+    * id : String <<PK>>
+    --
+    * nombre : String
+  }
+  entity "niveles_peso\n<<NivelPesoEntity>>" as niveles {
+    * id : String <<PK>>
+    --
+    * plantillaId : String <<FK>>
+    * etiqueta : String
+    * valor : Int
+  }
+  entity "proyectos\n<<ProyectoEntity>>" as proyectos {
+    * id : String <<PK>>
+    --
+    * nombre : String
+    * creadorId : String <<FK>>
+    plantillaId : String? <<FK>>
+    * recompensasActivas : Boolean
+  }
+  entity "miembros_proyecto\n<<MiembroEntity>>" as miembros {
+    * proyectoId : String <<PK, FK>>
+    * usuarioId : String <<PK, FK>>
+  }
+  entity "ciclos\n<<CicloEntity>>" as ciclos {
+    * id : String <<PK>>
+    --
+    * proyectoId : String <<FK>>
+    * meta : String
+    * inicio : String
+    * fin : String
+    * coordinadorId : String <<FK>>
+    * cerrado : Boolean
+    * metaCumplida : Boolean
+  }
+  entity "tareas\n<<TareaEntity>>" as tareas {
+    * id : String <<PK>>
+    --
+    * cicloId : String <<FK>>
+    * titulo : String
+    * fechaLimite : String
+    responsableId : String? <<FK>>
+    pesoId : String? <<FK>>
+    * cantidadVotos : Int
+    * estado : String
+  }
+  entity "entregas\n<<EntregaEntity>>" as entregas {
+    * id : String <<PK>>
+    --
+    * tareaId : String <<FK>>
+    * autorId : String <<FK>>
+    * mensaje : String
+    * fecha : Long
+    revisorId : String? <<FK>>
+    aprobada : Boolean?
+  }
+  entity "adjuntos\n<<AdjuntoEntity>>" as adjuntos {
+    * id : Long <<PK autoincrement>>
+    --
+    * entregaId : String <<FK>>
+    * tipo : String  (PDF / ENLACE / NOTA)
+    * contenido : String
+  }
+}
+
+package "Caché de la API (DiceBear)" #FDF2F2 {
+  entity "avatares\n<<AvatarEntity>>" as avatares {
+    * usuarioId : String <<PK, FK>>
+    --
+    * estilo : String  (ej. "bottts")
+    * semilla : String  (correo del usuario)
+    * imagen : ByteArray  (PNG 128×128)
+    * descargadoEn : Long
+  }
+}
+
+usuarios ||--o{ proyectos : crea
+proyectos ||--|{ miembros
+usuarios ||--o{ miembros
+plantillas |o--o{ proyectos
+plantillas ||--|{ niveles
+proyectos ||--o{ ciclos
+usuarios ||--o{ ciclos
+ciclos ||--o{ tareas
+usuarios |o--o{ tareas : responsable
+niveles |o--o{ tareas : peso
+tareas ||--o{ entregas
+usuarios ||--o{ entregas : autor / revisor
+entregas ||--o{ adjuntos
+usuarios ||--o| avatares
+
+note right of avatares
+  <b>Regla de la caché</b>
+  1. Si hay fila y el estilo coincide → se usa (sin internet).
+  2. Si no hay fila o el usuario cambió de estilo
+     → Retrofit descarga el PNG y se guarda (REPLACE).
+  3. Si falla la descarga → se usa la fila vieja;
+     si no hay ninguna → se dibujan las iniciales.
+  4. Opcional: borrarViejos() limpia avatares de más de 30 días.
+end note
+
+note bottom of adjuntos
+  Todas las FK con ON DELETE CASCADE
+  (borrar un proyecto borra sus ciclos, tareas, entregas y adjuntos).
+  Índices en cada columna FK.
+end note
+
+legend right
+  <b>Carga inicial</b>: CargadorDatosIniciales copia DatosEjemplo
+  a estas tablas la primera vez que se crea la BD.
+  ..
+  <b>Sesión</b>: el id del usuario logueado se guarda en DataStore.
+endlegend
+@enduml
