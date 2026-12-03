@@ -39,8 +39,8 @@ import java.time.format.DateTimeFormatter
 val formatoFecha: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
 val formatoFechaHora: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
 
-val ColorVerde = Color(0xFF7D2E2E)
-val ColorRojo = Color(0xFF4CAF50)
+val ColorVerde = Color(0xFF2E7D32)
+val ColorRojo = Color(0xFFC62828)
 val ColorNaranja = Color(0xFFEF6C00)
 val ColorAzul = Color(0xFF1565C0)
 val ColorGris = Color(0xFF757575)

@@ -8,19 +8,31 @@ enum class TipoPlan(val maxProyectos: Int?, val conAnuncios: Boolean) {
     PREMIUM(maxProyectos = null, conAnuncios = false)
 }
 
+/** Estilos de avatar de DiceBear; [valorApi] es el nombre que va en la URL. */
+enum class EstiloAvatar(val valorApi: String, val nombreVisible: String) {
+    ADVENTURER("adventurer", "Aventurero"),
+    BOTTTS("bottts", "Robot"),
+    FUN_EMOJI("fun-emoji", "Emoji"),
+    LORELEI("lorelei", "Ilustración"),
+    INITIALS("initials", "Iniciales")
+}
+
 data class Usuario(
     val id: String,
     val nombre: String,
     val correo: String,
-    val plan: TipoPlan
+    val plan: TipoPlan,
+    val estiloAvatar: EstiloAvatar = EstiloAvatar.ADVENTURER
 )
 
 data class NivelPeso(
+    val id: String,
     val etiqueta: String,
     val valor: Int
 )
 
 data class PlantillaPesos(
+    val id: String,
     val nombre: String,
     val niveles: List<NivelPeso>
 )
@@ -33,6 +45,7 @@ data class Adjunto(
 )
 
 data class Entrega(
+    val id: String,
     val autor: Usuario,
     val mensaje: String,
     val fecha: LocalDateTime,
@@ -44,6 +57,7 @@ data class Entrega(
 enum class EstadoTarea { PENDIENTE, EN_PROGRESO, EN_REVISION, HECHA }
 
 data class Tarea(
+    val id: String,
     val titulo: String,
     val fechaLimite: LocalDate,
     val responsable: Usuario?,
@@ -55,6 +69,7 @@ data class Tarea(
 )
 
 data class Ciclo(
+    val id: String,
     val meta: String,
     val inicio: LocalDate,
     val fin: LocalDate,
@@ -65,6 +80,7 @@ data class Ciclo(
 )
 
 data class Proyecto(
+    val id: String,
     val nombre: String,
     val creador: Usuario,
     val miembros: List<Usuario>,
