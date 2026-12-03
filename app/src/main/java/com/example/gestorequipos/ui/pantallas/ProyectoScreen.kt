@@ -1,5 +1,6 @@
 package com.example.gestorequipos.ui.pantallas
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.test.espresso.base.Default
 import com.example.gestorequipos.datos.DatosEjemplo
 import com.example.gestorequipos.modelo.Ciclo
 import com.example.gestorequipos.modelo.Proyecto
@@ -164,14 +166,21 @@ private fun TarjetaCicloActual(ciclo: Ciclo) {
 private fun FilaTarea(tarea: Tarea, onClick: () -> Unit) {
     Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                 Text(tarea.titulo, style = MaterialTheme.typography.titleSmall)
                 Text(tarea.responsable?.nombre ?: "Sin asignar", style = MaterialTheme.typography.bodySmall)
                 if (tarea.peso != null) {
                     Text("Peso: ${tarea.peso.etiqueta}", style = MaterialTheme.typography.bodySmall)
                 }
+                Icon(
+                    Icons.Default.Person,
+                    contentDescription = null,
+                    modifier = Modifier.size(AssistChipDefaults.IconSize)
+                )
+                ChipEstadoTarea(tarea.estado)
             }
-            ChipEstadoTarea(tarea.estado)
         }
     }
 }
