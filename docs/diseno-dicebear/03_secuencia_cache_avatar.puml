@@ -1,0 +1,43 @@
+@startuml
+' Gestor de Equipos · Cómo se obtiene un avatar (caché con Room)
+skinparam defaultFontName Arial
+skinparam sequenceMessageAlign left
+autonumber
+
+title Obtener el avatar de un usuario (Room como caché de DiceBear)
+
+participant "AvatarUsuario\n(Compose)" as UI
+participant "AvatarViewModel" as VM
+participant "AvatarRepositorio" as Repo
+database "Room\n(AvatarDao)" as Room
+participant "DiceBearApi\n(Retrofit)" as Api
+participant "api.dicebear.com" as Web
+
+UI -> VM : avatarDe(usuario)
+VM -> Repo : avatar(usuario)
+Repo -> Room : buscar(usuario.id)
+Room --> Repo : AvatarEntity? (estilo, imagen)
+
+alt Está en caché y el estilo coincide
+  Repo --> VM : imagen (de Room)
+else No está, o el usuario cambió de estilo
+  Repo -> Api : avatar(estilo, seed = correo, size = 128)
+  Api -> Web : GET /9.x/{estilo}/png?seed=...&size=128
+  alt Hay internet
+    Web --> Api : 200 OK (PNG)
+    Api --> Repo : ResponseBody
+    Repo -> Room : guardar(AvatarEntity) «REPLACE»
+    Repo --> VM : imagen nueva
+  else Sin internet / error
+    Api --> Repo : IOException
+    Repo --> VM : imagen vieja de Room, o null
+  end
+end
+
+VM --> UI : StateFlow<ByteArray?>
+alt imagen != null
+  UI -> UI : Image(BitmapFactory.decodeByteArray(...))
+else imagen == null
+  UI -> UI : círculo con iniciales ("AT")
+end
+@enduml
