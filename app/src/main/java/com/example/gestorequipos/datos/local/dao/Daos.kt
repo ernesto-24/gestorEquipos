@@ -117,6 +117,9 @@ interface TareaDao {
     @Query("SELECT * FROM tareas WHERE id = :id")
     fun observarPorId(id: String): Flow<TareaCompleta?>
 
+    @Query("SELECT * FROM tareas WHERE id = :id")
+    suspend fun buscarPorId(id: String): TareaEntity?
+
     @Query("SELECT * FROM tareas WHERE cicloId = :cicloId")
     suspend fun deCiclo(cicloId: String): List<TareaEntity>
 
@@ -150,6 +153,9 @@ interface EntregaDao {
         insertar(entrega)
         insertarAdjuntos(adjuntos)
     }
+
+    @Query("SELECT * FROM entregas WHERE id = :id")
+    suspend fun buscarPorId(id: String): EntregaEntity?
 
     @Query("UPDATE entregas SET revisorId = :revisorId, aprobada = :aprobada WHERE id = :id")
     suspend fun revisar(id: String, revisorId: String, aprobada: Boolean)
