@@ -1,6 +1,5 @@
 package com.example.gestorequipos.ui.pantallas
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -36,7 +35,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.test.espresso.base.Default
 import com.example.gestorequipos.datos.DatosEjemplo
 import com.example.gestorequipos.modelo.Ciclo
 import com.example.gestorequipos.modelo.Proyecto
