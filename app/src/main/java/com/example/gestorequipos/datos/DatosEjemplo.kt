@@ -3,6 +3,7 @@ package com.example.gestorequipos.datos
 import com.example.gestorequipos.modelo.Adjunto
 import com.example.gestorequipos.modelo.Ciclo
 import com.example.gestorequipos.modelo.Entrega
+import com.example.gestorequipos.modelo.EstiloAvatar
 import com.example.gestorequipos.modelo.EstadoTarea
 import com.example.gestorequipos.modelo.InformeContribucion
 import com.example.gestorequipos.modelo.NivelPeso
@@ -17,24 +18,30 @@ import java.time.LocalDateTime
 
 object DatosEjemplo {
 
-    val ana = Usuario("u1", "Ana Torres", "ana.torres@correo.com", TipoPlan.GRATIS)
-    val bruno = Usuario("u2", "Bruno Díaz", "bruno.diaz@correo.com", TipoPlan.PREMIUM)
-    val camila = Usuario("u3", "Camila Rojas", "camila.rojas@correo.com", TipoPlan.GRATIS)
-    val diego = Usuario("u4", "Diego Pérez", "diego.perez@correo.com", TipoPlan.PREMIUM)
+    val ernesto = Usuario("u1", "Ernesto Berthon", "ernestoberthon2022@gmail.com", TipoPlan.GRATIS, EstiloAvatar.ADVENTURER)
+    val mauricio = Usuario("u2", "Mauricio Miranda", "mauriciomirandam1@upb.edu", TipoPlan.PREMIUM, EstiloAvatar.BOTTTS)
+    val ana = Usuario("u3", "Ana Torres", "ana.torres@ejemplo.com", TipoPlan.GRATIS, EstiloAvatar.LORELEI)
+    val bruno = Usuario("u4", "Bruno Díaz", "bruno.diaz@ejemplo.com", TipoPlan.PREMIUM, EstiloAvatar.FUN_EMOJI)
+    val camila = Usuario("u5", "Camila Rojas", "camila.rojas@ejemplo.com", TipoPlan.GRATIS, EstiloAvatar.ADVENTURER)
+    val diego = Usuario("u6", "Diego Pérez", "diego.perez@ejemplo.com", TipoPlan.PREMIUM, EstiloAvatar.INITIALS)
 
-    val usuarioActual = ana
+    val usuarios = listOf(ernesto, mauricio, ana, bruno, camila, diego)
 
-    val tallaS = NivelPeso("S", 1)
-    val tallaM = NivelPeso("M", 2)
-    val tallaL = NivelPeso("L", 3)
-    val tallaXL = NivelPeso("XL", 5)
+    val usuarioActual = ernesto
+
+    val tallaS = NivelPeso("n1", "S", 1)
+    val tallaM = NivelPeso("n2", "M", 2)
+    val tallaL = NivelPeso("n3", "L", 3)
+    val tallaXL = NivelPeso("n4", "XL", 5)
 
     val plantillaTallas = PlantillaPesos(
+        id = "pl1",
         nombre = "Tallas de camiseta",
         niveles = listOf(tallaS, tallaM, tallaL, tallaXL)
     )
 
     val tareaDisenarPantallas = Tarea(
+        id = "t1",
         titulo = "Diseñar las pantallas en Figma",
         fechaLimite = LocalDate.of(2026, 11, 13),
         responsable = camila,
@@ -42,6 +49,7 @@ object DatosEjemplo {
         cantidadVotos = 4,
         entregas = listOf(
             Entrega(
+                id = "e1",
                 autor = camila,
                 mensaje = "Les dejo el diseño final y el enlace al prototipo.",
                 fecha = LocalDateTime.of(2026, 11, 12, 18, 30),
@@ -58,6 +66,7 @@ object DatosEjemplo {
     )
 
     val tareaHistoriasDeUsuario = Tarea(
+        id = "t2",
         titulo = "Redactar las historias de usuario",
         fechaLimite = LocalDate.of(2026, 11, 14),
         responsable = ana,
@@ -65,6 +74,7 @@ object DatosEjemplo {
         cantidadVotos = 4,
         entregas = listOf(
             Entrega(
+                id = "e2",
                 autor = ana,
                 mensaje = "Primera versión de las historias de usuario.",
                 fecha = LocalDateTime.of(2026, 11, 14, 10, 0),
@@ -75,6 +85,7 @@ object DatosEjemplo {
                 aprobada = false
             ),
             Entrega(
+                id = "e3",
                 autor = ana,
                 mensaje = "Agregué los criterios de aceptación que faltaban.",
                 fecha = LocalDateTime.of(2026, 11, 15, 21, 15),
@@ -90,6 +101,7 @@ object DatosEjemplo {
     )
 
     val tareaConfigurarRepositorio = Tarea(
+        id = "t3",
         titulo = "Configurar el repositorio",
         fechaLimite = LocalDate.of(2026, 11, 18),
         responsable = diego,
@@ -97,6 +109,7 @@ object DatosEjemplo {
         cantidadVotos = 4,
         entregas = listOf(
             Entrega(
+                id = "e4",
                 autor = diego,
                 mensaje = "Repositorio creado con la estructura base del proyecto.",
                 fecha = LocalDateTime.of(2026, 11, 17, 16, 45),
@@ -113,6 +126,7 @@ object DatosEjemplo {
     )
 
     val tareaInicioDeSesion = Tarea(
+        id = "t4",
         titulo = "Implementar el inicio de sesión",
         fechaLimite = LocalDate.of(2026, 11, 20),
         responsable = bruno,
@@ -124,6 +138,7 @@ object DatosEjemplo {
     )
 
     val tareaPresentacion = Tarea(
+        id = "t5",
         titulo = "Preparar la presentación final",
         fechaLimite = LocalDate.of(2026, 11, 22),
         responsable = null,
@@ -135,6 +150,7 @@ object DatosEjemplo {
     )
 
     val cicloPrototipo = Ciclo(
+        id = "c1",
         meta = "Tener un prototipo navegable de la app",
         inicio = LocalDate.of(2026, 11, 9),
         fin = LocalDate.of(2026, 11, 22),
@@ -151,15 +167,17 @@ object DatosEjemplo {
     )
 
     val proyectoReciclaje = Proyecto(
+        id = "p1",
         nombre = "App de reciclaje",
-        creador = ana,
-        miembros = listOf(ana, bruno, camila, diego),
+        creador = ernesto,
+        miembros = listOf(ernesto, mauricio, ana, bruno, camila, diego),
         plantilla = plantillaTallas,
         recompensasActivas = true,
         ciclos = listOf(cicloPrototipo)
     )
 
     val tareaBuscarFuentes = Tarea(
+        id = "t6",
         titulo = "Buscar fuentes bibliográficas",
         fechaLimite = LocalDate.of(2026, 11, 19),
         responsable = diego,
@@ -167,6 +185,7 @@ object DatosEjemplo {
         cantidadVotos = 0,
         entregas = listOf(
             Entrega(
+                id = "e5",
                 autor = diego,
                 mensaje = "Encontré cinco libros y dos artículos útiles.",
                 fecha = LocalDateTime.of(2026, 11, 18, 20, 0),
@@ -182,6 +201,7 @@ object DatosEjemplo {
     )
 
     val tareaEscribirIntroduccion = Tarea(
+        id = "t7",
         titulo = "Escribir la introducción",
         fechaLimite = LocalDate.of(2026, 11, 24),
         responsable = ana,
@@ -193,6 +213,7 @@ object DatosEjemplo {
     )
 
     val cicloBorrador = Ciclo(
+        id = "c2",
         meta = "Terminar el borrador del ensayo",
         inicio = LocalDate.of(2026, 11, 16),
         fin = LocalDate.of(2026, 11, 27),
@@ -203,9 +224,10 @@ object DatosEjemplo {
     )
 
     val proyectoEnsayo = Proyecto(
+        id = "p2",
         nombre = "Ensayo de Historia",
-        creador = ana,
-        miembros = listOf(ana, bruno, diego),
+        creador = ernesto,
+        miembros = listOf(ernesto, ana, bruno, diego),
         plantilla = null,
         recompensasActivas = false,
         ciclos = listOf(cicloBorrador)
@@ -214,6 +236,8 @@ object DatosEjemplo {
     val proyectos = listOf(proyectoReciclaje, proyectoEnsayo)
 
     val informeReciclaje = listOf(
+        InformeContribucion(ernesto, tareasHechas = 0, porcentajeATiempo = 0.0, puntos = 0, racha = 0),
+        InformeContribucion(mauricio, tareasHechas = 0, porcentajeATiempo = 0.0, puntos = 0, racha = 0),
         InformeContribucion(ana, tareasHechas = 1, porcentajeATiempo = 0.0, puntos = 10, racha = 0),
         InformeContribucion(bruno, tareasHechas = 0, porcentajeATiempo = 0.0, puntos = 0, racha = 0),
         InformeContribucion(camila, tareasHechas = 1, porcentajeATiempo = 100.0, puntos = 30, racha = 2),
@@ -221,6 +245,7 @@ object DatosEjemplo {
     )
 
     val informeEnsayo = listOf(
+        InformeContribucion(ernesto, tareasHechas = 0, porcentajeATiempo = 0.0, puntos = null, racha = null),
         InformeContribucion(ana, tareasHechas = 0, porcentajeATiempo = 0.0, puntos = null, racha = null),
         InformeContribucion(bruno, tareasHechas = 0, porcentajeATiempo = 0.0, puntos = null, racha = null),
         InformeContribucion(diego, tareasHechas = 1, porcentajeATiempo = 100.0, puntos = null, racha = null)
