@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -18,7 +19,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -33,7 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.gestorequipos.datos.DatosEjemplo
 import com.example.gestorequipos.modelo.EstiloAvatar
@@ -41,6 +42,10 @@ import com.example.gestorequipos.modelo.Usuario
 import com.example.gestorequipos.ui.AvatarConImagen
 import com.example.gestorequipos.ui.AvatarUsuario
 import com.example.gestorequipos.ui.BarraSuperior
+import com.example.gestorequipos.ui.Espaciado
+import com.example.gestorequipos.ui.Tarjeta
+import com.example.gestorequipos.ui.VistaPreviaClaroOscuro
+import com.example.gestorequipos.ui.colorDeTarjeta
 import com.example.gestorequipos.ui.theme.GestorEquiposTheme
 import com.example.gestorequipos.ui.viewmodel.AvatarUiState
 
@@ -72,7 +77,8 @@ fun ElegirAvatarScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(16.dp)
+                    .padding(Espaciado.pantalla)
+                    .height(52.dp)
             ) {
                 Text("Guardar")
             }
@@ -83,9 +89,9 @@ fun ElegirAvatarScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(espacioInterno),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(Espaciado.pantalla),
+            verticalArrangement = Arrangement.spacedBy(Espaciado.entreElementos),
+            horizontalArrangement = Arrangement.spacedBy(Espaciado.entreElementos)
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 AvatarActual(usuario)
@@ -95,6 +101,7 @@ fun ElegirAvatarScreen(
                     Text(
                         text = "Sin conexión: no se pueden mostrar todas las vistas previas, pero puedes elegir un estilo igualmente.",
                         style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -123,7 +130,11 @@ private fun AvatarActual(usuario: Usuario) {
     ) {
         AvatarUsuario(usuario, tamano = 96.dp)
         Text(usuario.nombre, style = MaterialTheme.typography.titleMedium)
-        Text("Estilo actual: ${usuario.estiloAvatar.nombreVisible}", style = MaterialTheme.typography.bodySmall)
+        Text(
+            text = "Estilo actual: ${usuario.estiloAvatar.nombreVisible}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
@@ -136,17 +147,20 @@ private fun TarjetaEstilo(
     seleccionado: Boolean,
     onClick: () -> Unit
 ) {
-    Card(
+    Tarjeta(
         onClick = onClick,
-        border = if (seleccionado) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+        colores = CardDefaults.cardColors(
+            containerColor = if (seleccionado) MaterialTheme.colorScheme.primaryContainer else colorDeTarjeta()
+        ),
+        borde = if (seleccionado) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(Espaciado.entreElementos),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(Espaciado.pequeno)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 AvatarConImagen(imagen = imagen, usuario = usuario, tamano = 72.dp)
@@ -165,13 +179,18 @@ private fun TarjetaEstilo(
                             .size(18.dp)
                     )
                 }
-                Text(estilo.nombreVisible, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = estilo.nombreVisible,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
 }
 
-@Preview(showBackground = true)
+@VistaPreviaClaroOscuro
 @Composable
 private fun VistaPreviaElegirAvatarScreen() {
     GestorEquiposTheme {

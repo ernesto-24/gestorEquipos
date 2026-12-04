@@ -1,6 +1,5 @@
 package com.example.gestorequipos.ui.pantallas
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,14 +15,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,18 +34,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.gestorequipos.datos.DatosEjemplo
 import com.example.gestorequipos.modelo.Proyecto
 import com.example.gestorequipos.modelo.Usuario
 import com.example.gestorequipos.ui.AvatarUsuario
+import com.example.gestorequipos.ui.AvisoDeError
 import com.example.gestorequipos.ui.BarraSuperior
+import com.example.gestorequipos.ui.BotonDeBarra
 import com.example.gestorequipos.ui.CampoDeTexto
 import com.example.gestorequipos.ui.Cargando
-import com.example.gestorequipos.ui.DialogoError
 import com.example.gestorequipos.ui.DialogoSimple
+import com.example.gestorequipos.ui.Espaciado
+import com.example.gestorequipos.ui.EstadoVacio
+import com.example.gestorequipos.ui.Tarjeta
+import com.example.gestorequipos.ui.TituloSeccion
+import com.example.gestorequipos.ui.VistaPreviaClaroOscuro
 import com.example.gestorequipos.ui.theme.GestorEquiposTheme
 import com.example.gestorequipos.ui.viewmodel.MisProyectosUiState
 
@@ -60,16 +66,23 @@ fun MisProyectosScreen(
 ) {
     var mostrarDialogoCrear by rememberSaveable { mutableStateOf(false) }
     val usuario = estado.usuario
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val irAPremium = {
+        onLimpiarError()
+        mostrarDialogoCrear = false
+        onHaztePremium()
+    }
+    val accionPremium = if (estado.limiteAlcanzado) "Ver Premium" to irAPremium else null
 
     Scaffold(
         topBar = {
             BarraSuperior(
                 titulo = "Mis proyectos",
-                acciones = {
-                    TextButton(onClick = onCerrarSesion) { Text("Cerrar sesión") }
-                }
+                acciones = { BotonDeBarra("Cerrar sesión", onCerrarSesion) }
             )
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { mostrarDialogoCrear = true },
@@ -86,12 +99,25 @@ fun MisProyectosScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(espacioInterno),
-            contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(
+                start = Espaciado.pantalla,
+                top = Espaciado.pantalla,
+                end = Espaciado.pantalla,
+                bottom = 96.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(Espaciado.entreElementos)
         ) {
             item { CabeceraUsuario(usuario, onElegirAvatar) }
             if (estado.proyectos.isEmpty()) {
-                item { Text("Todavía no tienes proyectos. Crea el primero.") }
+                item {
+                    EstadoVacio(
+                        icono = Icons.Default.Home,
+                        titulo = "Todavía no tienes proyectos",
+                        mensaje = "Toca «Crear proyecto» para empezar con tu equipo."
+                    )
+                }
+            } else {
+                item { TituloSeccion("Tus proyectos") }
             }
             items(estado.proyectos, key = { it.id }) { proyecto ->
                 TarjetaProyecto(proyecto, onClick = { onAbrirProyecto(proyecto.id) })
@@ -109,53 +135,76 @@ fun MisProyectosScreen(
 
     if (mostrarDialogoCrear) {
         DialogoCrearProyecto(
+            error = estado.error,
+            accionError = accionPremium,
             onCrear = { nombre -> onCrearProyecto(nombre) { mostrarDialogoCrear = false } },
-            onCerrar = { mostrarDialogoCrear = false }
-        )
-    }
-
-    if (estado.error != null) {
-        DialogoError(
-            mensaje = estado.error,
-            onCerrar = onLimpiarError,
-            accionExtra = if (estado.limiteAlcanzado) {
-                "Ver Premium" to {
-                    onLimpiarError()
-                    mostrarDialogoCrear = false
-                    onHaztePremium()
-                }
-            } else {
-                null
+            onCerrar = {
+                mostrarDialogoCrear = false
+                onLimpiarError()
             }
         )
     }
+
+    // Con el diálogo abierto el error se ve dentro de él; si no, en un Snackbar.
+    AvisoDeError(
+        error = estado.error,
+        snackbarHostState = snackbarHostState,
+        onLimpiar = onLimpiarError,
+        habilitado = !mostrarDialogoCrear,
+        accion = accionPremium
+    )
 }
 
 @Composable
 private fun CabeceraUsuario(usuario: Usuario, onElegirAvatar: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        AvatarUsuario(
-            usuario = usuario,
-            tamano = 56.dp,
-            modifier = Modifier
-                .clip(CircleShape)
-                .clickable(onClickLabel = "Cambiar avatar", onClick = onElegirAvatar)
-        )
-        Column(modifier = Modifier.padding(start = 12.dp)) {
-            Text("Hola, ${usuario.nombre}", style = MaterialTheme.typography.headlineSmall)
-            Text("Toca tu avatar para cambiarlo", style = MaterialTheme.typography.bodySmall)
+    Tarjeta(
+        modifier = Modifier.fillMaxWidth(),
+        colores = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+    ) {
+        Row(
+            modifier = Modifier.padding(Espaciado.pantalla),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AvatarUsuario(
+                usuario = usuario,
+                tamano = 56.dp,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(onClickLabel = "Cambiar avatar", onClick = onElegirAvatar)
+            )
+            Column(modifier = Modifier.padding(start = Espaciado.pantalla)) {
+                Text(
+                    text = "Hola, ${usuario.nombre}",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "Toca tu avatar para cambiarlo",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun DialogoCrearProyecto(onCrear: (String) -> Unit, onCerrar: () -> Unit) {
+private fun DialogoCrearProyecto(
+    error: String?,
+    accionError: Pair<String, () -> Unit>?,
+    onCrear: (String) -> Unit,
+    onCerrar: () -> Unit
+) {
     var nombre by remember { mutableStateOf("") }
     DialogoSimple(
         titulo = "Crear proyecto",
         textoConfirmar = "Crear",
         onCerrar = onCerrar,
-        onConfirmar = { onCrear(nombre) }
+        onConfirmar = { onCrear(nombre) },
+        error = error,
+        accionError = accionError
     ) {
         CampoDeTexto("Nombre del proyecto", nombre, onCambiar = { nombre = it })
     }
@@ -163,10 +212,17 @@ private fun DialogoCrearProyecto(onCrear: (String) -> Unit, onCerrar: () -> Unit
 
 @Composable
 private fun TarjetaProyecto(proyecto: Proyecto, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp)) {
+    Tarjeta(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(Espaciado.pantalla),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
             Text(proyecto.nombre, style = MaterialTheme.typography.titleMedium)
-            Text("${proyecto.miembros.size} miembros", style = MaterialTheme.typography.bodySmall)
+            Text(
+                text = "${proyecto.miembros.size} miembros",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             val cicloActual = proyecto.ciclos.lastOrNull()
             Text(
                 text = if (cicloActual != null) "Meta: ${cicloActual.meta}" else "Sin ciclos todavía",
@@ -178,18 +234,26 @@ private fun TarjetaProyecto(proyecto: Proyecto, onClick: () -> Unit) {
 
 @Composable
 private fun RecuadroAnuncio() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(80.dp)
-            .background(Color.LightGray),
-        contentAlignment = Alignment.Center
+    Tarjeta(
+        modifier = Modifier.fillMaxWidth(),
+        colores = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
-        Text("Anuncio", color = Color.DarkGray)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(80.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "Anuncio",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
-@Preview(showBackground = true)
+@VistaPreviaClaroOscuro
 @Composable
 private fun VistaPreviaMisProyectosScreen() {
     GestorEquiposTheme {
@@ -197,6 +261,26 @@ private fun VistaPreviaMisProyectosScreen() {
             estado = MisProyectosUiState(
                 usuario = DatosEjemplo.usuarioActual,
                 proyectos = DatosEjemplo.proyectos,
+                cargando = false
+            ),
+            onAbrirProyecto = {},
+            onCrearProyecto = { _, _ -> },
+            onHaztePremium = {},
+            onElegirAvatar = {},
+            onCerrarSesion = {},
+            onLimpiarError = {}
+        )
+    }
+}
+
+@VistaPreviaClaroOscuro
+@Composable
+private fun VistaPreviaMisProyectosVacio() {
+    GestorEquiposTheme {
+        MisProyectosScreen(
+            estado = MisProyectosUiState(
+                usuario = DatosEjemplo.usuarioActual,
+                proyectos = emptyList(),
                 cargando = false
             ),
             onAbrirProyecto = {},
