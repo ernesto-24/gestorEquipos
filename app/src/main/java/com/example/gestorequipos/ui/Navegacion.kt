@@ -2,19 +2,23 @@ package com.example.gestorequipos.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.gestorequipos.ui.pantallas.AccesoScreen
 import com.example.gestorequipos.ui.pantallas.CierreCicloScreen
+import com.example.gestorequipos.ui.pantallas.ElegirAvatarScreen
 import com.example.gestorequipos.ui.pantallas.MisProyectosScreen
 import com.example.gestorequipos.ui.pantallas.PremiumScreen
 import com.example.gestorequipos.ui.pantallas.ProyectoScreen
 import com.example.gestorequipos.ui.pantallas.TareaScreen
 import com.example.gestorequipos.ui.viewmodel.AccesoViewModel
+import com.example.gestorequipos.ui.viewmodel.AvatarViewModel
 import com.example.gestorequipos.ui.viewmodel.CierreCicloViewModel
 import com.example.gestorequipos.ui.viewmodel.FabricaViewModel
 import com.example.gestorequipos.ui.viewmodel.MisProyectosViewModel
@@ -28,11 +32,22 @@ enum class Pantalla {
     PROYECTO,
     TAREA,
     CIERRE_CICLO,
-    PREMIUM
+    PREMIUM,
+    ELEGIR_AVATAR
 }
 
 @Composable
 fun AppNavegacion() {
+    // Un solo AvatarViewModel para toda la app: cada avatar se pide una vez y se reutiliza en todas las pantallas.
+    val avatarViewModel: AvatarViewModel = viewModel(factory = FabricaViewModel.general)
+    val avatarDe = remember(avatarViewModel) { avatarViewModel::avatarDe }
+    CompositionLocalProvider(LocalAvatarDe provides avatarDe) {
+        NavegacionPantallas(avatarViewModel)
+    }
+}
+
+@Composable
+private fun NavegacionPantallas(avatarViewModel: AvatarViewModel) {
     val accesoViewModel: AccesoViewModel = viewModel(factory = FabricaViewModel.general)
     val acceso by accesoViewModel.estado.collectAsStateWithLifecycle()
 
@@ -82,6 +97,7 @@ fun AppNavegacion() {
                 },
                 onCrearProyecto = vm::crearProyecto,
                 onHaztePremium = { pantallaActual = Pantalla.PREMIUM },
+                onElegirAvatar = { pantallaActual = Pantalla.ELEGIR_AVATAR },
                 onCerrarSesion = {
                     vm.cerrarSesion()
                     pantallaActual = Pantalla.MIS_PROYECTOS
@@ -150,6 +166,19 @@ fun AppNavegacion() {
                 onMejorarAPremium = { vm.mejorarAPremium(alTerminar = volver) },
                 onVolver = volver,
                 onLimpiarError = vm::limpiarError
+            )
+        }
+
+        Pantalla.ELEGIR_AVATAR -> {
+            // En esta pantalla siempre hay sesión: sin usuario, `pantalla` ya sería ACCESO.
+            val usuario = acceso.usuario!!
+            val estadoAvatar by avatarViewModel.estado.collectAsStateWithLifecycle()
+            ElegirAvatarScreen(
+                usuario = usuario,
+                estado = estadoAvatar,
+                onPrevisualizar = avatarViewModel::previsualizar,
+                onGuardar = { estilo -> avatarViewModel.guardarEstilo(estilo, alTerminar = volver) },
+                onVolver = volver
             )
         }
     }

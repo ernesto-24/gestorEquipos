@@ -8,21 +8,22 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,20 +35,26 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.gestorequipos.datos.DatosEjemplo
 import com.example.gestorequipos.modelo.Ciclo
 import com.example.gestorequipos.modelo.Proyecto
 import com.example.gestorequipos.modelo.Tarea
 import com.example.gestorequipos.modelo.Usuario
+import com.example.gestorequipos.ui.AvatarUsuario
+import com.example.gestorequipos.ui.AvisoDeError
 import com.example.gestorequipos.ui.BarraSuperior
 import com.example.gestorequipos.ui.CampoDeTexto
 import com.example.gestorequipos.ui.Cargando
 import com.example.gestorequipos.ui.ChipEstadoTarea
-import com.example.gestorequipos.ui.DialogoError
 import com.example.gestorequipos.ui.DialogoSimple
+import com.example.gestorequipos.ui.Espaciado
+import com.example.gestorequipos.ui.EstadoVacio
 import com.example.gestorequipos.ui.MenuDeMiembros
+import com.example.gestorequipos.ui.Tarjeta
+import com.example.gestorequipos.ui.TituloSeccion
+import com.example.gestorequipos.ui.VistaPreviaClaroOscuro
 import com.example.gestorequipos.ui.formatoFecha
 import com.example.gestorequipos.ui.theme.GestorEquiposTheme
 import com.example.gestorequipos.ui.viewmodel.ProyectoUiState
@@ -70,25 +77,34 @@ fun ProyectoScreen(
     val proyecto = estado.proyecto
     val cicloActual = estado.cicloActual
     var dialogo by rememberSaveable { mutableStateOf<DialogoProyecto?>(null) }
-    val cerrarDialogo = { dialogo = null }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val cerrarDialogo = {
+        dialogo = null
+        onLimpiarError()
+    }
 
     Scaffold(
-        topBar = { BarraSuperior(titulo = proyecto?.nombre ?: "Proyecto", onVolver = onVolver) }
+        topBar = { BarraSuperior(titulo = proyecto?.nombre ?: "Proyecto", onVolver = onVolver) },
+        snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { espacioInterno ->
         if (estado.cargando) {
             Cargando(Modifier.padding(espacioInterno))
             return@Scaffold
         }
         if (proyecto == null) {
-            Text("Este proyecto ya no existe.", modifier = Modifier.padding(espacioInterno).padding(16.dp))
+            EstadoVacio(
+                icono = Icons.Default.Warning,
+                titulo = "Este proyecto ya no existe",
+                modifier = Modifier.padding(espacioInterno)
+            )
             return@Scaffold
         }
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(espacioInterno),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(Espaciado.pantalla),
+            verticalArrangement = Arrangement.spacedBy(Espaciado.entreElementos)
         ) {
             item {
                 SeccionMiembros(proyecto.miembros, onAgregarMiembro = { dialogo = DialogoProyecto.MIEMBRO })
@@ -97,12 +113,24 @@ fun ProyectoScreen(
                 InterruptoresDelProyecto(proyecto, onCambiarEstimacion, onCambiarRecompensas)
             }
             if (cicloActual == null) {
-                item { Text("Este proyecto todavía no tiene ciclos. Abre el primero.") }
+                item {
+                    EstadoVacio(
+                        icono = Icons.Default.DateRange,
+                        titulo = "Este proyecto todavía no tiene ciclos",
+                        mensaje = "Abre el primero con el botón «Abrir nuevo ciclo»."
+                    )
+                }
             } else {
                 item { TarjetaCicloActual(cicloActual) }
-                item { Text("Tareas del ciclo", style = MaterialTheme.typography.titleMedium) }
+                item { TituloSeccion("Tareas del ciclo") }
                 if (cicloActual.tareas.isEmpty()) {
-                    item { Text("Todavía no hay tareas.") }
+                    item {
+                        EstadoVacio(
+                            icono = Icons.Default.CheckCircle,
+                            titulo = "Este ciclo no tiene tareas",
+                            mensaje = if (cicloActual.cerrado) null else "Agrega la primera con el botón «Nueva tarea»."
+                        )
+                    }
                 }
                 items(cicloActual.tareas, key = { it.id }) { tarea ->
                     FilaTarea(tarea, onClick = { onAbrirTarea(tarea.id) })
@@ -121,14 +149,17 @@ fun ProyectoScreen(
 
     when (dialogo) {
         DialogoProyecto.MIEMBRO -> DialogoAgregarMiembro(
+            error = estado.error,
             onAgregar = { correo -> onAgregarMiembro(correo, cerrarDialogo) },
             onCerrar = cerrarDialogo
         )
         DialogoProyecto.TAREA -> DialogoNuevaTarea(
+            error = estado.error,
             onCrear = { titulo, fecha -> onCrearTarea(titulo, fecha, cerrarDialogo) },
             onCerrar = cerrarDialogo
         )
         DialogoProyecto.CICLO -> DialogoNuevoCiclo(
+            error = estado.error,
             miembros = proyecto?.miembros.orEmpty(),
             onAbrir = { meta, inicio, fin, coordinadorId -> onAbrirCiclo(meta, inicio, fin, coordinadorId, cerrarDialogo) },
             onCerrar = cerrarDialogo
@@ -136,15 +167,19 @@ fun ProyectoScreen(
         null -> Unit
     }
 
-    if (estado.error != null) {
-        DialogoError(mensaje = estado.error, onCerrar = onLimpiarError)
-    }
+    // Con un diálogo abierto el error se ve dentro de él; si no, en un Snackbar.
+    AvisoDeError(
+        error = estado.error,
+        snackbarHostState = snackbarHostState,
+        onLimpiar = onLimpiarError,
+        habilitado = dialogo == null
+    )
 }
 
 @Composable
 private fun SeccionMiembros(miembros: List<Usuario>, onAgregarMiembro: () -> Unit) {
-    Column {
-        Text("Miembros", style = MaterialTheme.typography.titleMedium)
+    Column(verticalArrangement = Arrangement.spacedBy(Espaciado.pequeno)) {
+        TituloSeccion("Miembros")
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -153,13 +188,7 @@ private fun SeccionMiembros(miembros: List<Usuario>, onAgregarMiembro: () -> Uni
                 AssistChip(
                     onClick = {},
                     label = { Text(miembro.nombre) },
-                    leadingIcon = {
-                        Icon(
-                            Icons.Default.Person,
-                            contentDescription = null,
-                            modifier = Modifier.size(AssistChipDefaults.IconSize)
-                        )
-                    }
+                    leadingIcon = { AvatarUsuario(miembro, tamano = 24.dp) }
                 )
             }
         }
@@ -176,51 +205,93 @@ private fun InterruptoresDelProyecto(
     onCambiarEstimacion: (Boolean) -> Unit,
     onCambiarRecompensas: (Boolean) -> Unit
 ) {
-    Column {
-        FilaInterruptor("Estimación de pesos", proyecto.plantilla != null, onCambiar = onCambiarEstimacion)
-        FilaInterruptor("Recompensas", proyecto.recompensasActivas, onCambiar = onCambiarRecompensas)
+    Tarjeta(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(horizontal = Espaciado.pantalla, vertical = Espaciado.pequeno),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            FilaInterruptor("Estimación de pesos", proyecto.plantilla != null, onCambiar = onCambiarEstimacion)
+            FilaInterruptor("Recompensas", proyecto.recompensasActivas, onCambiar = onCambiarRecompensas)
+        }
     }
 }
 
 @Composable
 private fun FilaInterruptor(texto: String, activado: Boolean, onCambiar: (Boolean) -> Unit) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(texto, modifier = Modifier.weight(1f))
+        Text(texto, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Switch(checked = activado, onCheckedChange = onCambiar)
     }
 }
 
 @Composable
 private fun TarjetaCicloActual(ciclo: Ciclo) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(if (ciclo.cerrado) "Último ciclo (cerrado)" else "Ciclo actual", style = MaterialTheme.typography.titleMedium)
-            Text("Meta: ${ciclo.meta}")
-            Text("Del ${ciclo.inicio.format(formatoFecha)} al ${ciclo.fin.format(formatoFecha)}")
-            Text("Coordinador: ${ciclo.coordinador.nombre}")
+    Tarjeta(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(Espaciado.pantalla),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = if (ciclo.cerrado) "Último ciclo (cerrado)" else "Ciclo actual",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(ciclo.meta, style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = "Del ${ciclo.inicio.format(formatoFecha)} al ${ciclo.fin.format(formatoFecha)}",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Text(
+                text = "Coordinador: ${ciclo.coordinador.nombre}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
 
+/** Texto y datos a la izquierda; el chip de estado siempre a la derecha. */
 @Composable
 private fun FilaTarea(tarea: Tarea, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                Text(tarea.titulo, style = MaterialTheme.typography.titleSmall)
-                Text(tarea.responsable?.nombre ?: "Sin asignar", style = MaterialTheme.typography.bodySmall)
-                if (tarea.peso != null) {
-                    Text("Peso: ${tarea.peso.etiqueta}", style = MaterialTheme.typography.bodySmall)
-                }
-                Icon(
-                    Icons.Default.Person,
-                    contentDescription = null,
-                    modifier = Modifier.size(AssistChipDefaults.IconSize)
+    Tarjeta(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.padding(Espaciado.pantalla),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Espaciado.entreElementos)
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.Start,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = tarea.titulo,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
-                ChipEstadoTarea(tarea.estado)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (tarea.responsable != null) {
+                        AvatarUsuario(tarea.responsable, tamano = 24.dp)
+                    }
+                    Text(
+                        text = tarea.responsable?.nombre ?: "Sin asignar",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = if (tarea.responsable != null) Espaciado.pequeno else 0.dp)
+                    )
+                }
+                if (tarea.peso != null) {
+                    Text(
+                        text = "Peso: ${tarea.peso.etiqueta}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
+            ChipEstadoTarea(tarea.estado)
         }
     }
 }
@@ -250,27 +321,33 @@ private fun BotonesDelCiclo(
 }
 
 @Composable
-private fun DialogoAgregarMiembro(onAgregar: (String) -> Unit, onCerrar: () -> Unit) {
+private fun DialogoAgregarMiembro(error: String?, onAgregar: (String) -> Unit, onCerrar: () -> Unit) {
     var correo by remember { mutableStateOf("") }
     DialogoSimple(
         titulo = "Agregar miembro",
         textoConfirmar = "Agregar",
         onCerrar = onCerrar,
-        onConfirmar = { onAgregar(correo) }
+        onConfirmar = { onAgregar(correo) },
+        error = error
     ) {
         CampoDeTexto("Correo del miembro", correo, onCambiar = { correo = it })
     }
 }
 
 @Composable
-private fun DialogoNuevaTarea(onCrear: (titulo: String, fechaLimite: String) -> Unit, onCerrar: () -> Unit) {
+private fun DialogoNuevaTarea(
+    error: String?,
+    onCrear: (titulo: String, fechaLimite: String) -> Unit,
+    onCerrar: () -> Unit
+) {
     var titulo by remember { mutableStateOf("") }
     var fechaLimite by remember { mutableStateOf("") }
     DialogoSimple(
         titulo = "Nueva tarea",
         textoConfirmar = "Crear",
         onCerrar = onCerrar,
-        onConfirmar = { onCrear(titulo, fechaLimite) }
+        onConfirmar = { onCrear(titulo, fechaLimite) },
+        error = error
     ) {
         CampoDeTexto("Título", titulo, onCambiar = { titulo = it })
         CampoDeTexto("Fecha límite (dd/mm/aaaa)", fechaLimite, onCambiar = { fechaLimite = it })
@@ -279,6 +356,7 @@ private fun DialogoNuevaTarea(onCrear: (titulo: String, fechaLimite: String) -> 
 
 @Composable
 private fun DialogoNuevoCiclo(
+    error: String?,
     miembros: List<Usuario>,
     onAbrir: (meta: String, inicio: String, fin: String, coordinadorId: String?) -> Unit,
     onCerrar: () -> Unit
@@ -292,12 +370,13 @@ private fun DialogoNuevoCiclo(
         titulo = "Abrir nuevo ciclo",
         textoConfirmar = "Abrir",
         onCerrar = onCerrar,
-        onConfirmar = { onAbrir(meta, inicio, fin, coordinadorElegido?.id) }
+        onConfirmar = { onAbrir(meta, inicio, fin, coordinadorElegido?.id) },
+        error = error
     ) {
         CampoDeTexto("Meta", meta, onCambiar = { meta = it })
         CampoDeTexto("Fecha de inicio (dd/mm/aaaa)", inicio, onCambiar = { inicio = it })
         CampoDeTexto("Fecha de fin (dd/mm/aaaa)", fin, onCambiar = { fin = it })
-        Text("Coordinador")
+        Text("Coordinador", style = MaterialTheme.typography.labelLarge)
         MenuDeMiembros(
             textoBoton = coordinadorElegido?.nombre ?: "Elegir coordinador",
             miembros = miembros,
@@ -306,12 +385,34 @@ private fun DialogoNuevoCiclo(
     }
 }
 
-@Preview(showBackground = true)
+@VistaPreviaClaroOscuro
 @Composable
 private fun VistaPreviaProyectoScreen() {
     GestorEquiposTheme {
         ProyectoScreen(
             estado = ProyectoUiState(proyecto = DatosEjemplo.proyectoReciclaje, cargando = false),
+            onVolver = {},
+            onAbrirTarea = {},
+            onCerrarCiclo = {},
+            onAgregarMiembro = { _, _ -> },
+            onCrearTarea = { _, _, _ -> },
+            onAbrirCiclo = { _, _, _, _, _ -> },
+            onCambiarEstimacion = {},
+            onCambiarRecompensas = {},
+            onLimpiarError = {}
+        )
+    }
+}
+
+@VistaPreviaClaroOscuro
+@Composable
+private fun VistaPreviaProyectoSinCiclos() {
+    GestorEquiposTheme {
+        ProyectoScreen(
+            estado = ProyectoUiState(
+                proyecto = DatosEjemplo.proyectoReciclaje.copy(ciclos = emptyList()),
+                cargando = false
+            ),
             onVolver = {},
             onAbrirTarea = {},
             onCerrarCiclo = {},

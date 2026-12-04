@@ -16,13 +16,15 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.gestorequipos.datos.DatosEjemplo
 import com.example.gestorequipos.modelo.Adjunto
@@ -44,6 +45,8 @@ import com.example.gestorequipos.modelo.PlantillaPesos
 import com.example.gestorequipos.modelo.Tarea
 import com.example.gestorequipos.modelo.TipoAdjunto
 import com.example.gestorequipos.modelo.Usuario
+import com.example.gestorequipos.ui.AvatarUsuario
+import com.example.gestorequipos.ui.AvisoDeError
 import com.example.gestorequipos.ui.BarraSuperior
 import com.example.gestorequipos.ui.CampoDeTexto
 import com.example.gestorequipos.ui.Cargando
@@ -51,10 +54,14 @@ import com.example.gestorequipos.ui.ChipEstadoTarea
 import com.example.gestorequipos.ui.ColorGris
 import com.example.gestorequipos.ui.ColorNaranja
 import com.example.gestorequipos.ui.ColorVerde
-import com.example.gestorequipos.ui.DialogoError
 import com.example.gestorequipos.ui.DialogoSimple
+import com.example.gestorequipos.ui.Espaciado
+import com.example.gestorequipos.ui.EstadoVacio
 import com.example.gestorequipos.ui.Etiqueta
 import com.example.gestorequipos.ui.MenuDeMiembros
+import com.example.gestorequipos.ui.Tarjeta
+import com.example.gestorequipos.ui.TituloSeccion
+import com.example.gestorequipos.ui.VistaPreviaClaroOscuro
 import com.example.gestorequipos.ui.formatoFecha
 import com.example.gestorequipos.ui.formatoFechaHora
 import com.example.gestorequipos.ui.theme.GestorEquiposTheme
@@ -74,24 +81,30 @@ fun TareaScreen(
     val miembros = estado.proyecto?.miembros.orEmpty()
     val plantilla = estado.proyecto?.plantilla
     var mostrarDialogoEntrega by rememberSaveable { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
 
     Scaffold(
-        topBar = { BarraSuperior(titulo = "Tarea", onVolver = onVolver) }
+        topBar = { BarraSuperior(titulo = "Tarea", onVolver = onVolver) },
+        snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { espacioInterno ->
         if (estado.cargando) {
             Cargando(Modifier.padding(espacioInterno))
             return@Scaffold
         }
         if (tarea == null) {
-            Text("Esta tarea ya no existe.", modifier = Modifier.padding(espacioInterno).padding(16.dp))
+            EstadoVacio(
+                icono = Icons.Default.Warning,
+                titulo = "Esta tarea ya no existe",
+                modifier = Modifier.padding(espacioInterno)
+            )
             return@Scaffold
         }
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(espacioInterno),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(Espaciado.pantalla),
+            verticalArrangement = Arrangement.spacedBy(Espaciado.entreElementos)
         ) {
             item { TarjetaDatosTarea(tarea, miembros, onAsignar) }
             if (plantilla != null) {
@@ -105,9 +118,15 @@ fun TareaScreen(
                     )
                 }
             }
-            item { Text("Entregas", style = MaterialTheme.typography.titleMedium) }
+            item { TituloSeccion("Entregas") }
             if (tarea.entregas.isEmpty()) {
-                item { Text("Todavía no hay entregas.") }
+                item {
+                    EstadoVacio(
+                        icono = Icons.Default.Info,
+                        titulo = "Todavía no hay entregas",
+                        mensaje = "Cuando alguien entregue su trabajo aparecerá aquí."
+                    )
+                }
             }
             items(tarea.entregas, key = { it.id }) { entrega ->
                 TarjetaEntrega(entrega, onRevisar = { aprobada -> onRevisar(entrega.id, aprobada) })
@@ -123,30 +142,47 @@ fun TareaScreen(
 
     if (mostrarDialogoEntrega) {
         DialogoNuevaEntrega(
+            error = estado.error,
             onEnviar = { mensaje, adjuntos -> onEntregar(mensaje, adjuntos) { mostrarDialogoEntrega = false } },
-            onCerrar = { mostrarDialogoEntrega = false }
+            onCerrar = {
+                mostrarDialogoEntrega = false
+                onLimpiarError()
+            }
         )
     }
 
-    if (estado.error != null) {
-        DialogoError(mensaje = estado.error, onCerrar = onLimpiarError)
-    }
+    // Con el diálogo abierto el error se ve dentro de él; si no, en un Snackbar.
+    AvisoDeError(
+        error = estado.error,
+        snackbarHostState = snackbarHostState,
+        onLimpiar = onLimpiarError,
+        habilitado = !mostrarDialogoEntrega
+    )
 }
 
 @Composable
 private fun TarjetaDatosTarea(tarea: Tarea, miembros: List<Usuario>, onAsignar: (String) -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Tarjeta(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(Espaciado.pantalla), verticalArrangement = Arrangement.spacedBy(Espaciado.pequeno)) {
             Text(tarea.titulo, style = MaterialTheme.typography.titleLarge)
-            Text("Fecha límite: ${tarea.fechaLimite.format(formatoFecha)}")
+            Text(
+                text = "Fecha límite: ${tarea.fechaLimite.format(formatoFecha)}",
+                style = MaterialTheme.typography.bodyMedium
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Estado: ")
+                Text("Estado: ", style = MaterialTheme.typography.bodyMedium)
                 ChipEstadoTarea(tarea.estado)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (tarea.responsable != null) {
+                    AvatarUsuario(tarea.responsable, tamano = 32.dp)
+                }
                 Text(
                     text = "Responsable: ${tarea.responsable?.nombre ?: "Sin asignar"}",
-                    modifier = Modifier.weight(1f)
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = if (tarea.responsable != null) Espaciado.pequeno else 0.dp)
                 )
                 MenuDeMiembros(textoBoton = "Asignar", miembros = miembros, onElegir = { onAsignar(it.id) })
             }
@@ -164,10 +200,14 @@ private fun SeccionVotacion(
 ) {
     var nivelElegido by remember { mutableStateOf<NivelPeso?>(null) }
 
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Votación de peso", style = MaterialTheme.typography.titleMedium)
-            Text(plantilla.nombre, style = MaterialTheme.typography.bodySmall)
+    Tarjeta(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(Espaciado.pantalla), verticalArrangement = Arrangement.spacedBy(Espaciado.pequeno)) {
+            TituloSeccion("Votación de peso")
+            Text(
+                plantilla.nombre,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -202,22 +242,39 @@ private fun SeccionVotacion(
 
 @Composable
 private fun TarjetaEntrega(entrega: Entrega, onRevisar: (aprobada: Boolean) -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Tarjeta(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(Espaciado.pantalla), verticalArrangement = Arrangement.spacedBy(Espaciado.pequeno)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                AvatarUsuario(entrega.autor, tamano = 32.dp)
                 Text(
                     text = entrega.autor.nombre,
                     style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 8.dp)
                 )
                 EtiquetaEstadoEntrega(entrega.aprobada)
             }
-            Text(entrega.fecha.format(formatoFechaHora), style = MaterialTheme.typography.bodySmall)
+            Text(
+                text = entrega.fecha.format(formatoFechaHora),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             if (entrega.mensaje.isNotBlank()) {
                 Text(entrega.mensaje)
             }
             entrega.adjuntos.forEach { adjunto ->
                 FilaAdjunto(adjunto)
+            }
+            if (entrega.revisor != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AvatarUsuario(entrega.revisor, tamano = 24.dp)
+                    Text(
+                        text = "Revisó: ${entrega.revisor.nombre}",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                }
             }
             if (entrega.aprobada == null) {
                 BotonesDeRevision(onRevisar)
@@ -269,6 +326,7 @@ private fun BotonesDeRevision(onRevisar: (aprobada: Boolean) -> Unit) {
 
 @Composable
 private fun DialogoNuevaEntrega(
+    error: String?,
     onEnviar: (mensaje: String, adjuntos: List<Adjunto>) -> Unit,
     onCerrar: () -> Unit
 ) {
@@ -283,10 +341,11 @@ private fun DialogoNuevaEntrega(
         onConfirmar = {
             val adjuntos = if (contenido.isBlank()) emptyList() else listOf(Adjunto(tipoElegido, contenido.trim()))
             onEnviar(mensaje, adjuntos)
-        }
+        },
+        error = error
     ) {
         CampoDeTexto("Mensaje", mensaje, onCambiar = { mensaje = it })
-        Text("Tipo de adjunto")
+        Text("Tipo de adjunto", style = MaterialTheme.typography.labelLarge)
         SelectorTipoAdjunto(tipoElegido, onElegir = { tipoElegido = it })
         CampoDeTexto("Contenido del adjunto", contenido, onCambiar = { contenido = it })
     }
@@ -294,7 +353,10 @@ private fun DialogoNuevaEntrega(
 
 @Composable
 private fun SelectorTipoAdjunto(tipoElegido: TipoAdjunto, onElegir: (TipoAdjunto) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
         TipoAdjunto.entries.forEach { tipo ->
             FilterChip(
                 selected = tipo == tipoElegido,
@@ -305,7 +367,7 @@ private fun SelectorTipoAdjunto(tipoElegido: TipoAdjunto, onElegir: (TipoAdjunto
     }
 }
 
-@Preview(showBackground = true)
+@VistaPreviaClaroOscuro
 @Composable
 private fun VistaPreviaTareaScreen() {
     GestorEquiposTheme {
