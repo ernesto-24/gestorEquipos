@@ -18,6 +18,7 @@ object FabricaViewModel {
         initializer { AccesoViewModel(contenedor().sesionRepositorio) }
         initializer { MisProyectosViewModel(contenedor().sesionRepositorio, contenedor().proyectoRepositorio) }
         initializer { PremiumViewModel(contenedor().sesionRepositorio) }
+        initializer { AvatarViewModel(contenedor().avatarRepositorio, contenedor().sesionRepositorio) }
     }
 
     fun proyecto(proyectoId: String): ViewModelProvider.Factory = viewModelFactory {

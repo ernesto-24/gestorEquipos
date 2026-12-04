@@ -44,6 +44,7 @@ import com.example.gestorequipos.modelo.PlantillaPesos
 import com.example.gestorequipos.modelo.Tarea
 import com.example.gestorequipos.modelo.TipoAdjunto
 import com.example.gestorequipos.modelo.Usuario
+import com.example.gestorequipos.ui.AvatarUsuario
 import com.example.gestorequipos.ui.BarraSuperior
 import com.example.gestorequipos.ui.CampoDeTexto
 import com.example.gestorequipos.ui.Cargando
@@ -205,10 +206,13 @@ private fun TarjetaEntrega(entrega: Entrega, onRevisar: (aprobada: Boolean) -> U
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                AvatarUsuario(entrega.autor, tamano = 32.dp)
                 Text(
                     text = entrega.autor.nombre,
                     style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 8.dp)
                 )
                 EtiquetaEstadoEntrega(entrega.aprobada)
             }
@@ -218,6 +222,16 @@ private fun TarjetaEntrega(entrega: Entrega, onRevisar: (aprobada: Boolean) -> U
             }
             entrega.adjuntos.forEach { adjunto ->
                 FilaAdjunto(adjunto)
+            }
+            if (entrega.revisor != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AvatarUsuario(entrega.revisor, tamano = 24.dp)
+                    Text(
+                        text = "Revisó: ${entrega.revisor.nombre}",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                }
             }
             if (entrega.aprobada == null) {
                 BotonesDeRevision(onRevisar)

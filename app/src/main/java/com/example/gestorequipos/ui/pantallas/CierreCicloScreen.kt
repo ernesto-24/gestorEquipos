@@ -34,6 +34,7 @@ import com.example.gestorequipos.modelo.Ciclo
 import com.example.gestorequipos.modelo.Entrega
 import com.example.gestorequipos.modelo.InformeContribucion
 import com.example.gestorequipos.modelo.Tarea
+import com.example.gestorequipos.ui.AvatarUsuario
 import com.example.gestorequipos.ui.BarraSuperior
 import com.example.gestorequipos.ui.Cargando
 import com.example.gestorequipos.ui.ColorGris
@@ -182,7 +183,14 @@ private fun MarcadorLineaDeTiempo(mostrarLinea: Boolean) {
 private fun TarjetaContribucion(contribucion: InformeContribucion, mostrarRecompensas: Boolean) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(contribucion.usuario.nombre, style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AvatarUsuario(contribucion.usuario, tamano = 40.dp)
+                Text(
+                    text = contribucion.usuario.nombre,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(start = 12.dp)
+                )
+            }
             Text("Tareas hechas: ${contribucion.tareasHechas}")
             Text("A tiempo: ${contribucion.porcentajeATiempo.toInt()}%")
             if (mostrarRecompensas) {

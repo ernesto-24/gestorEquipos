@@ -8,15 +8,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
@@ -41,6 +38,7 @@ import com.example.gestorequipos.modelo.Ciclo
 import com.example.gestorequipos.modelo.Proyecto
 import com.example.gestorequipos.modelo.Tarea
 import com.example.gestorequipos.modelo.Usuario
+import com.example.gestorequipos.ui.AvatarUsuario
 import com.example.gestorequipos.ui.BarraSuperior
 import com.example.gestorequipos.ui.CampoDeTexto
 import com.example.gestorequipos.ui.Cargando
@@ -153,13 +151,7 @@ private fun SeccionMiembros(miembros: List<Usuario>, onAgregarMiembro: () -> Uni
                 AssistChip(
                     onClick = {},
                     label = { Text(miembro.nombre) },
-                    leadingIcon = {
-                        Icon(
-                            Icons.Default.Person,
-                            contentDescription = null,
-                            modifier = Modifier.size(AssistChipDefaults.IconSize)
-                        )
-                    }
+                    leadingIcon = { AvatarUsuario(miembro, tamano = 24.dp) }
                 )
             }
         }
@@ -214,11 +206,9 @@ private fun FilaTarea(tarea: Tarea, onClick: () -> Unit) {
                 if (tarea.peso != null) {
                     Text("Peso: ${tarea.peso.etiqueta}", style = MaterialTheme.typography.bodySmall)
                 }
-                Icon(
-                    Icons.Default.Person,
-                    contentDescription = null,
-                    modifier = Modifier.size(AssistChipDefaults.IconSize)
-                )
+                if (tarea.responsable != null) {
+                    AvatarUsuario(tarea.responsable, tamano = 24.dp)
+                }
                 ChipEstadoTarea(tarea.estado)
             }
         }
