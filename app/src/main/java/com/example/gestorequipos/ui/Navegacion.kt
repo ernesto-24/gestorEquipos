@@ -1,17 +1,26 @@
 package com.example.gestorequipos.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import com.example.gestorequipos.datos.DatosEjemplo
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.gestorequipos.ui.pantallas.AccesoScreen
 import com.example.gestorequipos.ui.pantallas.CierreCicloScreen
 import com.example.gestorequipos.ui.pantallas.MisProyectosScreen
 import com.example.gestorequipos.ui.pantallas.PremiumScreen
 import com.example.gestorequipos.ui.pantallas.ProyectoScreen
 import com.example.gestorequipos.ui.pantallas.TareaScreen
+import com.example.gestorequipos.ui.viewmodel.AccesoViewModel
+import com.example.gestorequipos.ui.viewmodel.CierreCicloViewModel
+import com.example.gestorequipos.ui.viewmodel.FabricaViewModel
+import com.example.gestorequipos.ui.viewmodel.MisProyectosViewModel
+import com.example.gestorequipos.ui.viewmodel.PremiumViewModel
+import com.example.gestorequipos.ui.viewmodel.ProyectoViewModel
+import com.example.gestorequipos.ui.viewmodel.TareaViewModel
 
 enum class Pantalla {
     ACCESO,
@@ -24,51 +33,124 @@ enum class Pantalla {
 
 @Composable
 fun AppNavegacion() {
-    var pantallaActual by remember { mutableStateOf(Pantalla.ACCESO) }
-    var proyectoSeleccionado by remember { mutableStateOf(DatosEjemplo.proyectoReciclaje) }
-    var tareaSeleccionada by remember { mutableStateOf(DatosEjemplo.tareaDisenarPantallas) }
+    val accesoViewModel: AccesoViewModel = viewModel(factory = FabricaViewModel.general)
+    val acceso by accesoViewModel.estado.collectAsStateWithLifecycle()
 
-    when (pantallaActual) {
+    var pantallaActual by rememberSaveable { mutableStateOf(Pantalla.MIS_PROYECTOS) }
+    var proyectoId by rememberSaveable { mutableStateOf<String?>(null) }
+    var tareaId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    // Mientras DataStore no responde no sabemos si hay sesión guardada.
+    if (!acceso.sesionComprobada) {
+        Cargando()
+        return
+    }
+
+    // Sin sesión siempre se ve el login; con sesión se entra directo a Mis proyectos.
+    val pantalla = when {
+        acceso.usuario == null -> Pantalla.ACCESO
+        pantallaActual == Pantalla.ACCESO -> Pantalla.MIS_PROYECTOS
+        pantallaActual in setOf(Pantalla.PROYECTO, Pantalla.CIERRE_CICLO) && proyectoId == null -> Pantalla.MIS_PROYECTOS
+        pantallaActual == Pantalla.TAREA && (proyectoId == null || tareaId == null) -> Pantalla.MIS_PROYECTOS
+        else -> pantallaActual
+    }
+
+    val volver: () -> Unit = {
+        pantallaActual = when (pantalla) {
+            Pantalla.TAREA, Pantalla.CIERRE_CICLO -> Pantalla.PROYECTO
+            else -> Pantalla.MIS_PROYECTOS
+        }
+    }
+    BackHandler(enabled = pantalla != Pantalla.ACCESO && pantalla != Pantalla.MIS_PROYECTOS, onBack = volver)
+
+    when (pantalla) {
         Pantalla.ACCESO -> AccesoScreen(
-            onEntrar = { pantallaActual = Pantalla.MIS_PROYECTOS }
+            estado = acceso,
+            onIniciarSesion = accesoViewModel::iniciarSesion,
+            onRegistrarse = accesoViewModel::registrarse,
+            onCambiarModo = accesoViewModel::cambiarModo
         )
 
-        Pantalla.MIS_PROYECTOS -> MisProyectosScreen(
-            usuario = DatosEjemplo.usuarioActual,
-            proyectos = DatosEjemplo.proyectos,
-            onAbrirProyecto = { proyecto ->
-                proyectoSeleccionado = proyecto
-                pantallaActual = Pantalla.PROYECTO
-            },
-            onHaztePremium = { pantallaActual = Pantalla.PREMIUM },
-            onCerrarSesion = { pantallaActual = Pantalla.ACCESO }
-        )
+        Pantalla.MIS_PROYECTOS -> {
+            val vm: MisProyectosViewModel = viewModel(factory = FabricaViewModel.general)
+            val estado by vm.estado.collectAsStateWithLifecycle()
+            MisProyectosScreen(
+                estado = estado,
+                onAbrirProyecto = { id ->
+                    proyectoId = id
+                    pantallaActual = Pantalla.PROYECTO
+                },
+                onCrearProyecto = vm::crearProyecto,
+                onHaztePremium = { pantallaActual = Pantalla.PREMIUM },
+                onCerrarSesion = {
+                    vm.cerrarSesion()
+                    pantallaActual = Pantalla.MIS_PROYECTOS
+                },
+                onLimpiarError = vm::limpiarError
+            )
+        }
 
-        Pantalla.PROYECTO -> ProyectoScreen(
-            proyecto = proyectoSeleccionado,
-            onVolver = { pantallaActual = Pantalla.MIS_PROYECTOS },
-            onAbrirTarea = { tarea ->
-                tareaSeleccionada = tarea
-                pantallaActual = Pantalla.TAREA
-            },
-            onCerrarCiclo = { pantallaActual = Pantalla.CIERRE_CICLO }
-        )
+        Pantalla.PROYECTO -> {
+            val id = proyectoId!!
+            val vm: ProyectoViewModel = viewModel(key = "proyecto-$id", factory = FabricaViewModel.proyecto(id))
+            val estado by vm.estado.collectAsStateWithLifecycle()
+            ProyectoScreen(
+                estado = estado,
+                onVolver = volver,
+                onAbrirTarea = { idTarea ->
+                    tareaId = idTarea
+                    pantallaActual = Pantalla.TAREA
+                },
+                onCerrarCiclo = { pantallaActual = Pantalla.CIERRE_CICLO },
+                onAgregarMiembro = vm::agregarMiembro,
+                onCrearTarea = vm::crearTarea,
+                onAbrirCiclo = vm::abrirCiclo,
+                onCambiarEstimacion = vm::cambiarEstimacion,
+                onCambiarRecompensas = vm::cambiarRecompensas,
+                onLimpiarError = vm::limpiarError
+            )
+        }
 
-        Pantalla.TAREA -> TareaScreen(
-            tarea = tareaSeleccionada,
-            proyecto = proyectoSeleccionado,
-            onVolver = { pantallaActual = Pantalla.PROYECTO }
-        )
+        Pantalla.TAREA -> {
+            val idTarea = tareaId!!
+            val idProyecto = proyectoId!!
+            val vm: TareaViewModel = viewModel(
+                key = "tarea-$idTarea",
+                factory = FabricaViewModel.tarea(idTarea, idProyecto)
+            )
+            val estado by vm.estado.collectAsStateWithLifecycle()
+            TareaScreen(
+                estado = estado,
+                onVolver = volver,
+                onAsignar = vm::asignar,
+                onVotar = vm::votar,
+                onEntregar = vm::entregar,
+                onRevisar = vm::revisar,
+                onLimpiarError = vm::limpiarError
+            )
+        }
 
-        Pantalla.CIERRE_CICLO -> CierreCicloScreen(
-            proyecto = proyectoSeleccionado,
-            informe = DatosEjemplo.informesPorProyecto[proyectoSeleccionado] ?: emptyList(),
-            onVolverAlProyecto = { pantallaActual = Pantalla.PROYECTO }
-        )
+        Pantalla.CIERRE_CICLO -> {
+            val id = proyectoId!!
+            val vm: CierreCicloViewModel = viewModel(key = "cierre-$id", factory = FabricaViewModel.cierreCiclo(id))
+            val estado by vm.estado.collectAsStateWithLifecycle()
+            CierreCicloScreen(
+                estado = estado,
+                onCerrarCiclo = vm::cerrarCiclo,
+                onVolverAlProyecto = volver,
+                onLimpiarError = vm::limpiarError
+            )
+        }
 
-        Pantalla.PREMIUM -> PremiumScreen(
-            onMejorarAPremium = { pantallaActual = Pantalla.MIS_PROYECTOS },
-            onVolver = { pantallaActual = Pantalla.MIS_PROYECTOS }
-        )
+        Pantalla.PREMIUM -> {
+            val vm: PremiumViewModel = viewModel(factory = FabricaViewModel.general)
+            val estado by vm.estado.collectAsStateWithLifecycle()
+            PremiumScreen(
+                estado = estado,
+                onMejorarAPremium = { vm.mejorarAPremium(alTerminar = volver) },
+                onVolver = volver,
+                onLimpiarError = vm::limpiarError
+            )
+        }
     }
 }

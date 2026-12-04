@@ -16,15 +16,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.example.gestorequipos.datos.DatosEjemplo
 import com.example.gestorequipos.modelo.TipoPlan
 import com.example.gestorequipos.ui.BarraSuperior
+import com.example.gestorequipos.ui.DialogoError
 import com.example.gestorequipos.ui.theme.GestorEquiposTheme
+import com.example.gestorequipos.ui.viewmodel.PremiumUiState
 
 @Composable
 fun PremiumScreen(
+    estado: PremiumUiState,
     onMejorarAPremium: () -> Unit,
-    onVolver: () -> Unit
+    onVolver: () -> Unit,
+    onLimpiarError: () -> Unit
 ) {
+    val yaEsPremium = estado.usuario?.plan == TipoPlan.PREMIUM
+
     Scaffold(
         topBar = { BarraSuperior(titulo = "Premium", onVolver = onVolver) }
     ) { espacioInterno ->
@@ -40,10 +47,22 @@ fun PremiumScreen(
                 TarjetaPlan(TipoPlan.GRATIS, modifier = Modifier.weight(1f))
                 TarjetaPlan(TipoPlan.PREMIUM, modifier = Modifier.weight(1f))
             }
-            Button(onClick = onMejorarAPremium, modifier = Modifier.fillMaxWidth()) {
-                Text("Mejorar a Premium")
+            if (yaEsPremium) {
+                Text("Ya tienes el plan Premium.", fontWeight = FontWeight.Bold)
+            } else {
+                Button(
+                    onClick = onMejorarAPremium,
+                    enabled = !estado.cargando,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Mejorar a Premium")
+                }
             }
         }
+    }
+
+    if (estado.error != null) {
+        DialogoError(mensaje = estado.error, onCerrar = onLimpiarError)
     }
 }
 
@@ -64,6 +83,11 @@ private fun TarjetaPlan(plan: TipoPlan, modifier: Modifier = Modifier) {
 @Composable
 private fun VistaPreviaPremiumScreen() {
     GestorEquiposTheme {
-        PremiumScreen(onMejorarAPremium = {}, onVolver = {})
+        PremiumScreen(
+            estado = PremiumUiState(usuario = DatosEjemplo.usuarioActual, cargando = false),
+            onMejorarAPremium = {},
+            onVolver = {},
+            onLimpiarError = {}
+        )
     }
 }

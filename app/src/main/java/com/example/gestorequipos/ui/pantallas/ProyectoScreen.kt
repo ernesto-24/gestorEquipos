@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,27 +43,46 @@ import com.example.gestorequipos.modelo.Tarea
 import com.example.gestorequipos.modelo.Usuario
 import com.example.gestorequipos.ui.BarraSuperior
 import com.example.gestorequipos.ui.CampoDeTexto
+import com.example.gestorequipos.ui.Cargando
 import com.example.gestorequipos.ui.ChipEstadoTarea
+import com.example.gestorequipos.ui.DialogoError
 import com.example.gestorequipos.ui.DialogoSimple
 import com.example.gestorequipos.ui.MenuDeMiembros
 import com.example.gestorequipos.ui.formatoFecha
 import com.example.gestorequipos.ui.theme.GestorEquiposTheme
+import com.example.gestorequipos.ui.viewmodel.ProyectoUiState
+
+private enum class DialogoProyecto { MIEMBRO, TAREA, CICLO }
 
 @Composable
 fun ProyectoScreen(
-    proyecto: Proyecto,
+    estado: ProyectoUiState,
     onVolver: () -> Unit,
-    onAbrirTarea: (Tarea) -> Unit,
-    onCerrarCiclo: () -> Unit
+    onAbrirTarea: (tareaId: String) -> Unit,
+    onCerrarCiclo: () -> Unit,
+    onAgregarMiembro: (correo: String, alTerminar: () -> Unit) -> Unit,
+    onCrearTarea: (titulo: String, fechaLimite: String, alTerminar: () -> Unit) -> Unit,
+    onAbrirCiclo: (meta: String, inicio: String, fin: String, coordinadorId: String?, alTerminar: () -> Unit) -> Unit,
+    onCambiarEstimacion: (Boolean) -> Unit,
+    onCambiarRecompensas: (Boolean) -> Unit,
+    onLimpiarError: () -> Unit
 ) {
-    val cicloActual = proyecto.ciclos.last()
-    var mostrarDialogoMiembro by remember { mutableStateOf(false) }
-    var mostrarDialogoTarea by remember { mutableStateOf(false) }
-    var mostrarDialogoCiclo by remember { mutableStateOf(false) }
+    val proyecto = estado.proyecto
+    val cicloActual = estado.cicloActual
+    var dialogo by rememberSaveable { mutableStateOf<DialogoProyecto?>(null) }
+    val cerrarDialogo = { dialogo = null }
 
     Scaffold(
-        topBar = { BarraSuperior(titulo = proyecto.nombre, onVolver = onVolver) }
+        topBar = { BarraSuperior(titulo = proyecto?.nombre ?: "Proyecto", onVolver = onVolver) }
     ) { espacioInterno ->
+        if (estado.cargando) {
+            Cargando(Modifier.padding(espacioInterno))
+            return@Scaffold
+        }
+        if (proyecto == null) {
+            Text("Este proyecto ya no existe.", modifier = Modifier.padding(espacioInterno).padding(16.dp))
+            return@Scaffold
+        }
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -71,32 +91,53 @@ fun ProyectoScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                SeccionMiembros(proyecto.miembros, onAgregarMiembro = { mostrarDialogoMiembro = true })
+                SeccionMiembros(proyecto.miembros, onAgregarMiembro = { dialogo = DialogoProyecto.MIEMBRO })
             }
-            item { InterruptoresDelProyecto(proyecto) }
-            item { TarjetaCicloActual(cicloActual) }
-            item { Text("Tareas del ciclo", style = MaterialTheme.typography.titleMedium) }
-            items(cicloActual.tareas) { tarea ->
-                FilaTarea(tarea, onClick = { onAbrirTarea(tarea) })
+            item {
+                InterruptoresDelProyecto(proyecto, onCambiarEstimacion, onCambiarRecompensas)
+            }
+            if (cicloActual == null) {
+                item { Text("Este proyecto todavía no tiene ciclos. Abre el primero.") }
+            } else {
+                item { TarjetaCicloActual(cicloActual) }
+                item { Text("Tareas del ciclo", style = MaterialTheme.typography.titleMedium) }
+                if (cicloActual.tareas.isEmpty()) {
+                    item { Text("Todavía no hay tareas.") }
+                }
+                items(cicloActual.tareas, key = { it.id }) { tarea ->
+                    FilaTarea(tarea, onClick = { onAbrirTarea(tarea.id) })
+                }
             }
             item {
                 BotonesDelCiclo(
-                    onNuevaTarea = { mostrarDialogoTarea = true },
+                    cicloActual = cicloActual,
+                    onNuevaTarea = { dialogo = DialogoProyecto.TAREA },
                     onCerrarCiclo = onCerrarCiclo,
-                    onAbrirNuevoCiclo = { mostrarDialogoCiclo = true }
+                    onAbrirNuevoCiclo = { dialogo = DialogoProyecto.CICLO }
                 )
             }
         }
     }
 
-    if (mostrarDialogoMiembro) {
-        DialogoAgregarMiembro(onCerrar = { mostrarDialogoMiembro = false })
+    when (dialogo) {
+        DialogoProyecto.MIEMBRO -> DialogoAgregarMiembro(
+            onAgregar = { correo -> onAgregarMiembro(correo, cerrarDialogo) },
+            onCerrar = cerrarDialogo
+        )
+        DialogoProyecto.TAREA -> DialogoNuevaTarea(
+            onCrear = { titulo, fecha -> onCrearTarea(titulo, fecha, cerrarDialogo) },
+            onCerrar = cerrarDialogo
+        )
+        DialogoProyecto.CICLO -> DialogoNuevoCiclo(
+            miembros = proyecto?.miembros.orEmpty(),
+            onAbrir = { meta, inicio, fin, coordinadorId -> onAbrirCiclo(meta, inicio, fin, coordinadorId, cerrarDialogo) },
+            onCerrar = cerrarDialogo
+        )
+        null -> Unit
     }
-    if (mostrarDialogoTarea) {
-        DialogoNuevaTarea(onCerrar = { mostrarDialogoTarea = false })
-    }
-    if (mostrarDialogoCiclo) {
-        DialogoNuevoCiclo(miembros = proyecto.miembros, onCerrar = { mostrarDialogoCiclo = false })
+
+    if (estado.error != null) {
+        DialogoError(mensaje = estado.error, onCerrar = onLimpiarError)
     }
 }
 
@@ -130,13 +171,14 @@ private fun SeccionMiembros(miembros: List<Usuario>, onAgregarMiembro: () -> Uni
 }
 
 @Composable
-private fun InterruptoresDelProyecto(proyecto: Proyecto) {
-    var estimacionActiva by remember { mutableStateOf(proyecto.plantilla != null) }
-    var recompensasActivas by remember { mutableStateOf(proyecto.recompensasActivas) }
-
+private fun InterruptoresDelProyecto(
+    proyecto: Proyecto,
+    onCambiarEstimacion: (Boolean) -> Unit,
+    onCambiarRecompensas: (Boolean) -> Unit
+) {
     Column {
-        FilaInterruptor("Estimación de pesos", estimacionActiva, onCambiar = { estimacionActiva = it })
-        FilaInterruptor("Recompensas", recompensasActivas, onCambiar = { recompensasActivas = it })
+        FilaInterruptor("Estimación de pesos", proyecto.plantilla != null, onCambiar = onCambiarEstimacion)
+        FilaInterruptor("Recompensas", proyecto.recompensasActivas, onCambiar = onCambiarRecompensas)
     }
 }
 
@@ -152,7 +194,7 @@ private fun FilaInterruptor(texto: String, activado: Boolean, onCambiar: (Boolea
 private fun TarjetaCicloActual(ciclo: Ciclo) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Ciclo actual", style = MaterialTheme.typography.titleMedium)
+            Text(if (ciclo.cerrado) "Último ciclo (cerrado)" else "Ciclo actual", style = MaterialTheme.typography.titleMedium)
             Text("Meta: ${ciclo.meta}")
             Text("Del ${ciclo.inicio.format(formatoFecha)} al ${ciclo.fin.format(formatoFecha)}")
             Text("Coordinador: ${ciclo.coordinador.nombre}")
@@ -185,16 +227,21 @@ private fun FilaTarea(tarea: Tarea, onClick: () -> Unit) {
 
 @Composable
 private fun BotonesDelCiclo(
+    cicloActual: Ciclo?,
     onNuevaTarea: () -> Unit,
     onCerrarCiclo: () -> Unit,
     onAbrirNuevoCiclo: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = onNuevaTarea, modifier = Modifier.fillMaxWidth()) {
-            Text("Nueva tarea")
+        if (cicloActual != null && !cicloActual.cerrado) {
+            OutlinedButton(onClick = onNuevaTarea, modifier = Modifier.fillMaxWidth()) {
+                Text("Nueva tarea")
+            }
         }
-        Button(onClick = onCerrarCiclo, modifier = Modifier.fillMaxWidth()) {
-            Text("Cerrar ciclo")
+        if (cicloActual != null) {
+            Button(onClick = onCerrarCiclo, modifier = Modifier.fillMaxWidth()) {
+                Text(if (cicloActual.cerrado) "Ver cierre del ciclo" else "Cerrar ciclo")
+            }
         }
         OutlinedButton(onClick = onAbrirNuevoCiclo, modifier = Modifier.fillMaxWidth()) {
             Text("Abrir nuevo ciclo")
@@ -203,28 +250,53 @@ private fun BotonesDelCiclo(
 }
 
 @Composable
-private fun DialogoAgregarMiembro(onCerrar: () -> Unit) {
-    DialogoSimple(titulo = "Agregar miembro", textoConfirmar = "Agregar", onCerrar = onCerrar) {
-        CampoDeTexto("Correo del miembro")
+private fun DialogoAgregarMiembro(onAgregar: (String) -> Unit, onCerrar: () -> Unit) {
+    var correo by remember { mutableStateOf("") }
+    DialogoSimple(
+        titulo = "Agregar miembro",
+        textoConfirmar = "Agregar",
+        onCerrar = onCerrar,
+        onConfirmar = { onAgregar(correo) }
+    ) {
+        CampoDeTexto("Correo del miembro", correo, onCambiar = { correo = it })
     }
 }
 
 @Composable
-private fun DialogoNuevaTarea(onCerrar: () -> Unit) {
-    DialogoSimple(titulo = "Nueva tarea", textoConfirmar = "Crear", onCerrar = onCerrar) {
-        CampoDeTexto("Título")
-        CampoDeTexto("Fecha límite (dd/mm/aaaa)")
+private fun DialogoNuevaTarea(onCrear: (titulo: String, fechaLimite: String) -> Unit, onCerrar: () -> Unit) {
+    var titulo by remember { mutableStateOf("") }
+    var fechaLimite by remember { mutableStateOf("") }
+    DialogoSimple(
+        titulo = "Nueva tarea",
+        textoConfirmar = "Crear",
+        onCerrar = onCerrar,
+        onConfirmar = { onCrear(titulo, fechaLimite) }
+    ) {
+        CampoDeTexto("Título", titulo, onCambiar = { titulo = it })
+        CampoDeTexto("Fecha límite (dd/mm/aaaa)", fechaLimite, onCambiar = { fechaLimite = it })
     }
 }
 
 @Composable
-private fun DialogoNuevoCiclo(miembros: List<Usuario>, onCerrar: () -> Unit) {
+private fun DialogoNuevoCiclo(
+    miembros: List<Usuario>,
+    onAbrir: (meta: String, inicio: String, fin: String, coordinadorId: String?) -> Unit,
+    onCerrar: () -> Unit
+) {
+    var meta by remember { mutableStateOf("") }
+    var inicio by remember { mutableStateOf("") }
+    var fin by remember { mutableStateOf("") }
     var coordinadorElegido by remember { mutableStateOf<Usuario?>(null) }
 
-    DialogoSimple(titulo = "Abrir nuevo ciclo", textoConfirmar = "Abrir", onCerrar = onCerrar) {
-        CampoDeTexto("Meta")
-        CampoDeTexto("Fecha de inicio (dd/mm/aaaa)")
-        CampoDeTexto("Fecha de fin (dd/mm/aaaa)")
+    DialogoSimple(
+        titulo = "Abrir nuevo ciclo",
+        textoConfirmar = "Abrir",
+        onCerrar = onCerrar,
+        onConfirmar = { onAbrir(meta, inicio, fin, coordinadorElegido?.id) }
+    ) {
+        CampoDeTexto("Meta", meta, onCambiar = { meta = it })
+        CampoDeTexto("Fecha de inicio (dd/mm/aaaa)", inicio, onCambiar = { inicio = it })
+        CampoDeTexto("Fecha de fin (dd/mm/aaaa)", fin, onCambiar = { fin = it })
         Text("Coordinador")
         MenuDeMiembros(
             textoBoton = coordinadorElegido?.nombre ?: "Elegir coordinador",
@@ -239,10 +311,16 @@ private fun DialogoNuevoCiclo(miembros: List<Usuario>, onCerrar: () -> Unit) {
 private fun VistaPreviaProyectoScreen() {
     GestorEquiposTheme {
         ProyectoScreen(
-            proyecto = DatosEjemplo.proyectoReciclaje,
+            estado = ProyectoUiState(proyecto = DatosEjemplo.proyectoReciclaje, cargando = false),
             onVolver = {},
             onAbrirTarea = {},
-            onCerrarCiclo = {}
+            onCerrarCiclo = {},
+            onAgregarMiembro = { _, _ -> },
+            onCrearTarea = { _, _, _ -> },
+            onAbrirCiclo = { _, _, _, _, _ -> },
+            onCambiarEstimacion = {},
+            onCambiarRecompensas = {},
+            onLimpiarError = {}
         )
     }
 }
