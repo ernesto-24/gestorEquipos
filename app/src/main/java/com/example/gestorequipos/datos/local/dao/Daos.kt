@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import com.example.gestorequipos.datos.local.entidades.AdjuntoEntity
+import com.example.gestorequipos.datos.local.entidades.AvatarEntity
 import com.example.gestorequipos.datos.local.entidades.CicloEntity
 import com.example.gestorequipos.datos.local.entidades.EntregaEntity
 import com.example.gestorequipos.datos.local.entidades.MiembroEntity
@@ -159,4 +160,20 @@ interface EntregaDao {
 
     @Query("UPDATE entregas SET revisorId = :revisorId, aprobada = :aprobada WHERE id = :id")
     suspend fun revisar(id: String, revisorId: String, aprobada: Boolean)
+}
+
+@Dao
+interface AvatarDao {
+    @Query("SELECT * FROM avatares WHERE usuarioId = :usuarioId")
+    fun observar(usuarioId: String): Flow<AvatarEntity?>
+
+    @Query("SELECT * FROM avatares WHERE usuarioId = :usuarioId")
+    suspend fun buscar(usuarioId: String): AvatarEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun guardar(avatar: AvatarEntity)
+
+    /** Borra los avatares descargados antes de [antesDe] (milisegundos). */
+    @Query("DELETE FROM avatares WHERE descargadoEn < :antesDe")
+    suspend fun borrarViejos(antesDe: Long)
 }
