@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -29,8 +31,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.gestorequipos.modelo.EstadoTarea
 import com.example.gestorequipos.modelo.Usuario
@@ -88,14 +93,56 @@ fun ChipEstadoTarea(estado: EstadoTarea) {
 }
 
 @Composable
-fun CampoDeTexto(etiqueta: String) {
-    var texto by remember { mutableStateOf("") }
+fun CampoDeTexto(
+    etiqueta: String,
+    valor: String,
+    onCambiar: (String) -> Unit,
+    esContrasena: Boolean = false
+) {
     OutlinedTextField(
-        value = texto,
-        onValueChange = { texto = it },
+        value = valor,
+        onValueChange = onCambiar,
         label = { Text(etiqueta) },
         singleLine = true,
+        visualTransformation = if (esContrasena) PasswordVisualTransformation() else VisualTransformation.None,
         modifier = Modifier.fillMaxWidth()
+    )
+}
+
+/** Círculo de carga centrado, mientras Room todavía no devuelve los datos. */
+@Composable
+fun Cargando(modifier: Modifier = Modifier) {
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator()
+    }
+}
+
+/**
+ * Muestra el error que devolvió el ViewModel.
+ * [accionExtra] agrega un segundo botón (por ejemplo, "Ver Premium").
+ */
+@Composable
+fun DialogoError(
+    mensaje: String,
+    onCerrar: () -> Unit,
+    accionExtra: Pair<String, () -> Unit>? = null
+) {
+    AlertDialog(
+        onDismissRequest = onCerrar,
+        title = { Text("No se pudo completar") },
+        text = { Text(mensaje) },
+        confirmButton = {
+            if (accionExtra != null) {
+                TextButton(onClick = accionExtra.second) { Text(accionExtra.first) }
+            } else {
+                TextButton(onClick = onCerrar) { Text("Aceptar") }
+            }
+        },
+        dismissButton = if (accionExtra != null) {
+            { TextButton(onClick = onCerrar) { Text("Cerrar") } }
+        } else {
+            null
+        }
     )
 }
 
@@ -104,6 +151,7 @@ fun DialogoSimple(
     titulo: String,
     textoConfirmar: String,
     onCerrar: () -> Unit,
+    onConfirmar: () -> Unit = onCerrar,
     contenido: @Composable ColumnScope.() -> Unit
 ) {
     AlertDialog(
@@ -115,7 +163,7 @@ fun DialogoSimple(
             }
         },
         confirmButton = {
-            TextButton(onClick = onCerrar) { Text(textoConfirmar) }
+            TextButton(onClick = onConfirmar) { Text(textoConfirmar) }
         },
         dismissButton = {
             TextButton(onClick = onCerrar) { Text("Cancelar") }

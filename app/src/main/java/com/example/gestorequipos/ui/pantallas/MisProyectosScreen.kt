@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,22 +34,25 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.gestorequipos.datos.DatosEjemplo
 import com.example.gestorequipos.modelo.Proyecto
-import com.example.gestorequipos.modelo.TipoPlan
-import com.example.gestorequipos.modelo.Usuario
 import com.example.gestorequipos.ui.BarraSuperior
 import com.example.gestorequipos.ui.CampoDeTexto
+import com.example.gestorequipos.ui.Cargando
+import com.example.gestorequipos.ui.DialogoError
 import com.example.gestorequipos.ui.DialogoSimple
 import com.example.gestorequipos.ui.theme.GestorEquiposTheme
+import com.example.gestorequipos.ui.viewmodel.MisProyectosUiState
 
 @Composable
 fun MisProyectosScreen(
-    usuario: Usuario,
-    proyectos: List<Proyecto>,
-    onAbrirProyecto: (Proyecto) -> Unit,
+    estado: MisProyectosUiState,
+    onAbrirProyecto: (proyectoId: String) -> Unit,
+    onCrearProyecto: (nombre: String, alCrear: () -> Unit) -> Unit,
     onHaztePremium: () -> Unit,
-    onCerrarSesion: () -> Unit
+    onCerrarSesion: () -> Unit,
+    onLimpiarError: () -> Unit
 ) {
-    var mostrarDialogoCrear by remember { mutableStateOf(false) }
+    var mostrarDialogoCrear by rememberSaveable { mutableStateOf(false) }
+    val usuario = estado.usuario
 
     Scaffold(
         topBar = {
@@ -67,6 +71,10 @@ fun MisProyectosScreen(
             )
         }
     ) { espacioInterno ->
+        if (estado.cargando || usuario == null) {
+            Cargando(Modifier.padding(espacioInterno))
+            return@Scaffold
+        }
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -77,10 +85,13 @@ fun MisProyectosScreen(
             item {
                 Text("Hola, ${usuario.nombre}", style = MaterialTheme.typography.headlineSmall)
             }
-            items(proyectos) { proyecto ->
-                TarjetaProyecto(proyecto, onClick = { onAbrirProyecto(proyecto) })
+            if (estado.proyectos.isEmpty()) {
+                item { Text("Todavía no tienes proyectos. Crea el primero.") }
             }
-            if (usuario.plan == TipoPlan.GRATIS) {
+            items(estado.proyectos, key = { it.id }) { proyecto ->
+                TarjetaProyecto(proyecto, onClick = { onAbrirProyecto(proyecto.id) })
+            }
+            if (usuario.plan.conAnuncios) {
                 item { RecuadroAnuncio() }
                 item {
                     Button(onClick = onHaztePremium, modifier = Modifier.fillMaxWidth()) {
@@ -92,13 +103,39 @@ fun MisProyectosScreen(
     }
 
     if (mostrarDialogoCrear) {
-        DialogoSimple(
-            titulo = "Crear proyecto",
-            textoConfirmar = "Crear",
+        DialogoCrearProyecto(
+            onCrear = { nombre -> onCrearProyecto(nombre) { mostrarDialogoCrear = false } },
             onCerrar = { mostrarDialogoCrear = false }
-        ) {
-            CampoDeTexto("Nombre del proyecto")
-        }
+        )
+    }
+
+    if (estado.error != null) {
+        DialogoError(
+            mensaje = estado.error,
+            onCerrar = onLimpiarError,
+            accionExtra = if (estado.limiteAlcanzado) {
+                "Ver Premium" to {
+                    onLimpiarError()
+                    mostrarDialogoCrear = false
+                    onHaztePremium()
+                }
+            } else {
+                null
+            }
+        )
+    }
+}
+
+@Composable
+private fun DialogoCrearProyecto(onCrear: (String) -> Unit, onCerrar: () -> Unit) {
+    var nombre by remember { mutableStateOf("") }
+    DialogoSimple(
+        titulo = "Crear proyecto",
+        textoConfirmar = "Crear",
+        onCerrar = onCerrar,
+        onConfirmar = { onCrear(nombre) }
+    ) {
+        CampoDeTexto("Nombre del proyecto", nombre, onCambiar = { nombre = it })
     }
 }
 
@@ -108,7 +145,11 @@ private fun TarjetaProyecto(proyecto: Proyecto, onClick: () -> Unit) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(proyecto.nombre, style = MaterialTheme.typography.titleMedium)
             Text("${proyecto.miembros.size} miembros", style = MaterialTheme.typography.bodySmall)
-            Text("Meta: ${proyecto.ciclos.last().meta}", style = MaterialTheme.typography.bodyMedium)
+            val cicloActual = proyecto.ciclos.lastOrNull()
+            Text(
+                text = if (cicloActual != null) "Meta: ${cicloActual.meta}" else "Sin ciclos todavía",
+                style = MaterialTheme.typography.bodyMedium
+            )
         }
     }
 }
@@ -131,11 +172,16 @@ private fun RecuadroAnuncio() {
 private fun VistaPreviaMisProyectosScreen() {
     GestorEquiposTheme {
         MisProyectosScreen(
-            usuario = DatosEjemplo.usuarioActual,
-            proyectos = DatosEjemplo.proyectos,
+            estado = MisProyectosUiState(
+                usuario = DatosEjemplo.usuarioActual,
+                proyectos = DatosEjemplo.proyectos,
+                cargando = false
+            ),
             onAbrirProyecto = {},
+            onCrearProyecto = { _, _ -> },
             onHaztePremium = {},
-            onCerrarSesion = {}
+            onCerrarSesion = {},
+            onLimpiarError = {}
         )
     }
 }

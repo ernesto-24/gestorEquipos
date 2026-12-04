@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,35 +41,51 @@ import com.example.gestorequipos.modelo.Adjunto
 import com.example.gestorequipos.modelo.Entrega
 import com.example.gestorequipos.modelo.NivelPeso
 import com.example.gestorequipos.modelo.PlantillaPesos
-import com.example.gestorequipos.modelo.Proyecto
 import com.example.gestorequipos.modelo.Tarea
 import com.example.gestorequipos.modelo.TipoAdjunto
 import com.example.gestorequipos.modelo.Usuario
 import com.example.gestorequipos.ui.BarraSuperior
 import com.example.gestorequipos.ui.CampoDeTexto
+import com.example.gestorequipos.ui.Cargando
 import com.example.gestorequipos.ui.ChipEstadoTarea
 import com.example.gestorequipos.ui.ColorGris
 import com.example.gestorequipos.ui.ColorNaranja
 import com.example.gestorequipos.ui.ColorVerde
+import com.example.gestorequipos.ui.DialogoError
 import com.example.gestorequipos.ui.DialogoSimple
 import com.example.gestorequipos.ui.Etiqueta
 import com.example.gestorequipos.ui.MenuDeMiembros
 import com.example.gestorequipos.ui.formatoFecha
 import com.example.gestorequipos.ui.formatoFechaHora
 import com.example.gestorequipos.ui.theme.GestorEquiposTheme
+import com.example.gestorequipos.ui.viewmodel.TareaUiState
 
 @Composable
 fun TareaScreen(
-    tarea: Tarea,
-    proyecto: Proyecto,
-    onVolver: () -> Unit
+    estado: TareaUiState,
+    onVolver: () -> Unit,
+    onAsignar: (usuarioId: String) -> Unit,
+    onVotar: (nivelId: String) -> Unit,
+    onEntregar: (mensaje: String, adjuntos: List<Adjunto>, alTerminar: () -> Unit) -> Unit,
+    onRevisar: (entregaId: String, aprobada: Boolean) -> Unit,
+    onLimpiarError: () -> Unit
 ) {
-    val plantilla = proyecto.plantilla
-    var mostrarDialogoEntrega by remember { mutableStateOf(false) }
+    val tarea = estado.tarea
+    val miembros = estado.proyecto?.miembros.orEmpty()
+    val plantilla = estado.proyecto?.plantilla
+    var mostrarDialogoEntrega by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         topBar = { BarraSuperior(titulo = "Tarea", onVolver = onVolver) }
     ) { espacioInterno ->
+        if (estado.cargando) {
+            Cargando(Modifier.padding(espacioInterno))
+            return@Scaffold
+        }
+        if (tarea == null) {
+            Text("Esta tarea ya no existe.", modifier = Modifier.padding(espacioInterno).padding(16.dp))
+            return@Scaffold
+        }
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -76,14 +93,15 @@ fun TareaScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item { TarjetaDatosTarea(tarea, proyecto.miembros) }
+            item { TarjetaDatosTarea(tarea, miembros, onAsignar) }
             if (plantilla != null) {
                 item {
                     SeccionVotacion(
                         plantilla = plantilla,
                         cantidadVotos = tarea.cantidadVotos,
-                        totalMiembros = proyecto.miembros.size,
-                        pesoResultante = tarea.peso
+                        totalMiembros = miembros.size,
+                        pesoResultante = tarea.peso,
+                        onVotar = onVotar
                     )
                 }
             }
@@ -91,8 +109,8 @@ fun TareaScreen(
             if (tarea.entregas.isEmpty()) {
                 item { Text("Todavía no hay entregas.") }
             }
-            items(tarea.entregas) { entrega ->
-                TarjetaEntrega(entrega)
+            items(tarea.entregas, key = { it.id }) { entrega ->
+                TarjetaEntrega(entrega, onRevisar = { aprobada -> onRevisar(entrega.id, aprobada) })
             }
             item {
                 Button(onClick = { mostrarDialogoEntrega = true }, modifier = Modifier.fillMaxWidth()) {
@@ -104,12 +122,19 @@ fun TareaScreen(
     }
 
     if (mostrarDialogoEntrega) {
-        DialogoNuevaEntrega(onCerrar = { mostrarDialogoEntrega = false })
+        DialogoNuevaEntrega(
+            onEnviar = { mensaje, adjuntos -> onEntregar(mensaje, adjuntos) { mostrarDialogoEntrega = false } },
+            onCerrar = { mostrarDialogoEntrega = false }
+        )
+    }
+
+    if (estado.error != null) {
+        DialogoError(mensaje = estado.error, onCerrar = onLimpiarError)
     }
 }
 
 @Composable
-private fun TarjetaDatosTarea(tarea: Tarea, miembros: List<Usuario>) {
+private fun TarjetaDatosTarea(tarea: Tarea, miembros: List<Usuario>, onAsignar: (String) -> Unit) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(tarea.titulo, style = MaterialTheme.typography.titleLarge)
@@ -123,7 +148,7 @@ private fun TarjetaDatosTarea(tarea: Tarea, miembros: List<Usuario>) {
                     text = "Responsable: ${tarea.responsable?.nombre ?: "Sin asignar"}",
                     modifier = Modifier.weight(1f)
                 )
-                MenuDeMiembros(textoBoton = "Asignar", miembros = miembros, onElegir = {})
+                MenuDeMiembros(textoBoton = "Asignar", miembros = miembros, onElegir = { onAsignar(it.id) })
             }
         }
     }
@@ -134,7 +159,8 @@ private fun SeccionVotacion(
     plantilla: PlantillaPesos,
     cantidadVotos: Int,
     totalMiembros: Int,
-    pesoResultante: NivelPeso?
+    pesoResultante: NivelPeso?,
+    onVotar: (String) -> Unit
 ) {
     var nivelElegido by remember { mutableStateOf<NivelPeso?>(null) }
 
@@ -154,6 +180,15 @@ private fun SeccionVotacion(
                     )
                 }
             }
+            OutlinedButton(
+                onClick = {
+                    nivelElegido?.let { onVotar(it.id) }
+                    nivelElegido = null
+                },
+                enabled = nivelElegido != null
+            ) {
+                Text("Votar")
+            }
             Text("Han votado $cantidadVotos de $totalMiembros")
             if (pesoResultante != null) {
                 Text(
@@ -166,7 +201,7 @@ private fun SeccionVotacion(
 }
 
 @Composable
-private fun TarjetaEntrega(entrega: Entrega) {
+private fun TarjetaEntrega(entrega: Entrega, onRevisar: (aprobada: Boolean) -> Unit) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -178,12 +213,14 @@ private fun TarjetaEntrega(entrega: Entrega) {
                 EtiquetaEstadoEntrega(entrega.aprobada)
             }
             Text(entrega.fecha.format(formatoFechaHora), style = MaterialTheme.typography.bodySmall)
-            Text(entrega.mensaje)
+            if (entrega.mensaje.isNotBlank()) {
+                Text(entrega.mensaje)
+            }
             entrega.adjuntos.forEach { adjunto ->
                 FilaAdjunto(adjunto)
             }
             if (entrega.aprobada == null) {
-                BotonesDeRevision()
+                BotonesDeRevision(onRevisar)
             }
         }
     }
@@ -223,22 +260,35 @@ private fun textoDeTipoAdjunto(tipo: TipoAdjunto): String {
 }
 
 @Composable
-private fun BotonesDeRevision() {
+private fun BotonesDeRevision(onRevisar: (aprobada: Boolean) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = {}) { Text("Aprobar") }
-        OutlinedButton(onClick = {}) { Text("Pedir cambios") }
+        Button(onClick = { onRevisar(true) }) { Text("Aprobar") }
+        OutlinedButton(onClick = { onRevisar(false) }) { Text("Pedir cambios") }
     }
 }
 
 @Composable
-private fun DialogoNuevaEntrega(onCerrar: () -> Unit) {
+private fun DialogoNuevaEntrega(
+    onEnviar: (mensaje: String, adjuntos: List<Adjunto>) -> Unit,
+    onCerrar: () -> Unit
+) {
+    var mensaje by remember { mutableStateOf("") }
     var tipoElegido by remember { mutableStateOf(TipoAdjunto.PDF) }
+    var contenido by remember { mutableStateOf("") }
 
-    DialogoSimple(titulo = "Nueva entrega", textoConfirmar = "Enviar", onCerrar = onCerrar) {
-        CampoDeTexto("Mensaje")
+    DialogoSimple(
+        titulo = "Nueva entrega",
+        textoConfirmar = "Enviar",
+        onCerrar = onCerrar,
+        onConfirmar = {
+            val adjuntos = if (contenido.isBlank()) emptyList() else listOf(Adjunto(tipoElegido, contenido.trim()))
+            onEnviar(mensaje, adjuntos)
+        }
+    ) {
+        CampoDeTexto("Mensaje", mensaje, onCambiar = { mensaje = it })
         Text("Tipo de adjunto")
         SelectorTipoAdjunto(tipoElegido, onElegir = { tipoElegido = it })
-        CampoDeTexto("Contenido del adjunto")
+        CampoDeTexto("Contenido del adjunto", contenido, onCambiar = { contenido = it })
     }
 }
 
@@ -260,9 +310,18 @@ private fun SelectorTipoAdjunto(tipoElegido: TipoAdjunto, onElegir: (TipoAdjunto
 private fun VistaPreviaTareaScreen() {
     GestorEquiposTheme {
         TareaScreen(
-            tarea = DatosEjemplo.tareaConfigurarRepositorio,
-            proyecto = DatosEjemplo.proyectoReciclaje,
-            onVolver = {}
+            estado = TareaUiState(
+                tarea = DatosEjemplo.tareaConfigurarRepositorio,
+                proyecto = DatosEjemplo.proyectoReciclaje,
+                usuario = DatosEjemplo.usuarioActual,
+                cargando = false
+            ),
+            onVolver = {},
+            onAsignar = {},
+            onVotar = {},
+            onEntregar = { _, _, _ -> },
+            onRevisar = { _, _ -> },
+            onLimpiarError = {}
         )
     }
 }

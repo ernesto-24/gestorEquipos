@@ -203,3 +203,41 @@ data class AdjuntoEntity(
     val tipo: TipoAdjunto,
     val contenido: String
 )
+
+/**
+ * Caché del avatar PNG descargado de DiceBear (uno por usuario).
+ * Se vuelve a descargar solo si el usuario cambia de [estilo].
+ */
+@Entity(
+    tableName = "avatares",
+    foreignKeys = [
+        ForeignKey(
+            entity = UsuarioEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["usuarioId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
+)
+data class AvatarEntity(
+    @PrimaryKey val usuarioId: String,
+    /** Valor del estilo en la API, por ejemplo "bottts". */
+    val estilo: String,
+    /** Semilla usada en la descarga: el correo del usuario. */
+    val semilla: String,
+    val imagen: ByteArray,
+    /** Momento de la descarga, en milisegundos. */
+    val descargadoEn: Long
+) {
+    // Un ByteArray se compara por referencia; aquí se compara su contenido.
+    override fun equals(other: Any?): Boolean =
+        other is AvatarEntity &&
+            usuarioId == other.usuarioId &&
+            estilo == other.estilo &&
+            semilla == other.semilla &&
+            imagen.contentEquals(other.imagen) &&
+            descargadoEn == other.descargadoEn
+
+    override fun hashCode(): Int =
+        listOf(usuarioId, estilo, semilla, imagen.contentHashCode(), descargadoEn).hashCode()
+}

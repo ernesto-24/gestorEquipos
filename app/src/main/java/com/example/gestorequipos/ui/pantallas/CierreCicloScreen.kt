@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,29 +33,43 @@ import com.example.gestorequipos.datos.DatosEjemplo
 import com.example.gestorequipos.modelo.Ciclo
 import com.example.gestorequipos.modelo.Entrega
 import com.example.gestorequipos.modelo.InformeContribucion
-import com.example.gestorequipos.modelo.Proyecto
 import com.example.gestorequipos.modelo.Tarea
 import com.example.gestorequipos.ui.BarraSuperior
+import com.example.gestorequipos.ui.Cargando
+import com.example.gestorequipos.ui.ColorGris
 import com.example.gestorequipos.ui.ColorRojo
 import com.example.gestorequipos.ui.ColorVerde
+import com.example.gestorequipos.ui.DialogoError
 import com.example.gestorequipos.ui.Etiqueta
 import com.example.gestorequipos.ui.formatoFechaHora
 import com.example.gestorequipos.ui.theme.GestorEquiposTheme
+import com.example.gestorequipos.ui.viewmodel.CierreCicloUiState
 
 @Composable
 fun CierreCicloScreen(
-    proyecto: Proyecto,
-    informe: List<InformeContribucion>,
-    onVolverAlProyecto: () -> Unit
+    estado: CierreCicloUiState,
+    onCerrarCiclo: (cicloId: String) -> Unit,
+    onVolverAlProyecto: () -> Unit,
+    onLimpiarError: () -> Unit
 ) {
-    val ciclo = proyecto.ciclos.last()
-    val entregasOrdenadas = ciclo.tareas
-        .flatMap { tarea -> tarea.entregas.map { entrega -> tarea to entrega } }
-        .sortedBy { (_, entrega) -> entrega.fecha }
+    val proyecto = estado.proyecto
+    val ciclo = proyecto?.ciclos?.lastOrNull()
 
     Scaffold(
-        topBar = { BarraSuperior(titulo = "Cierre del ciclo") }
+        topBar = { BarraSuperior(titulo = "Cierre del ciclo", onVolver = onVolverAlProyecto) }
     ) { espacioInterno ->
+        if (estado.cargando) {
+            Cargando(Modifier.padding(espacioInterno))
+            return@Scaffold
+        }
+        if (ciclo == null) {
+            Text("Este proyecto no tiene ciclos.", modifier = Modifier.padding(espacioInterno).padding(16.dp))
+            return@Scaffold
+        }
+        val entregasOrdenadas = ciclo.tareas
+            .flatMap { tarea -> tarea.entregas.map { entrega -> tarea to entrega } }
+            .sortedBy { (_, entrega) -> entrega.fecha }
+
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -62,8 +77,11 @@ fun CierreCicloScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item { TarjetaMetaDelCiclo(ciclo) }
+            item { TarjetaMetaDelCiclo(ciclo, onCerrarCiclo = { onCerrarCiclo(ciclo.id) }) }
             item { Text("Línea de tiempo", style = MaterialTheme.typography.titleMedium) }
+            if (entregasOrdenadas.isEmpty()) {
+                item { Text("No hubo entregas en este ciclo.") }
+            }
             itemsIndexed(entregasOrdenadas) { indice, (tarea, entrega) ->
                 ElementoLineaDeTiempo(
                     tarea = tarea,
@@ -72,7 +90,7 @@ fun CierreCicloScreen(
                 )
             }
             item { Text("Informe de contribución", style = MaterialTheme.typography.titleMedium) }
-            items(informe) { contribucion ->
+            items(estado.informe) { contribucion ->
                 TarjetaContribucion(contribucion, mostrarRecompensas = proyecto.recompensasActivas)
             }
             item {
@@ -82,18 +100,29 @@ fun CierreCicloScreen(
             }
         }
     }
+
+    if (estado.error != null) {
+        DialogoError(mensaje = estado.error, onCerrar = onLimpiarError)
+    }
 }
 
 @Composable
-private fun TarjetaMetaDelCiclo(ciclo: Ciclo) {
+private fun TarjetaMetaDelCiclo(ciclo: Ciclo, onCerrarCiclo: () -> Unit) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Meta del ciclo", style = MaterialTheme.typography.labelLarge)
             Text(ciclo.meta, style = MaterialTheme.typography.titleMedium)
-            if (ciclo.metaCumplida) {
-                Etiqueta("Meta cumplida", ColorVerde)
-            } else {
-                Etiqueta("Meta no cumplida", ColorRojo)
+            when {
+                !ciclo.cerrado -> {
+                    Etiqueta("Ciclo abierto", ColorGris)
+                    Text(
+                        "Al cerrarlo, la meta se cumple si todas las tareas están hechas.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedButton(onClick = onCerrarCiclo) { Text("Confirmar cierre") }
+                }
+                ciclo.metaCumplida -> Etiqueta("Meta cumplida", ColorVerde)
+                else -> Etiqueta("Meta no cumplida", ColorRojo)
             }
         }
     }
@@ -169,9 +198,14 @@ private fun TarjetaContribucion(contribucion: InformeContribucion, mostrarRecomp
 private fun VistaPreviaCierreCicloScreen() {
     GestorEquiposTheme {
         CierreCicloScreen(
-            proyecto = DatosEjemplo.proyectoReciclaje,
-            informe = DatosEjemplo.informeReciclaje,
-            onVolverAlProyecto = {}
+            estado = CierreCicloUiState(
+                proyecto = DatosEjemplo.proyectoReciclaje,
+                informe = DatosEjemplo.informeReciclaje,
+                cargando = false
+            ),
+            onCerrarCiclo = {},
+            onVolverAlProyecto = {},
+            onLimpiarError = {}
         )
     }
 }

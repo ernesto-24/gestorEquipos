@@ -4,6 +4,9 @@ import android.app.Application
 import android.content.Context
 import com.example.gestorequipos.datos.local.AppDatabase
 import com.example.gestorequipos.datos.local.CargadorDatosIniciales
+import com.example.gestorequipos.datos.remoto.ClienteRetrofit
+import com.example.gestorequipos.datos.remoto.DiceBearApi
+import com.example.gestorequipos.datos.repositorio.AvatarRepositorio
 import com.example.gestorequipos.datos.repositorio.ProyectoRepositorio
 import com.example.gestorequipos.datos.repositorio.SesionRepositorio
 import com.example.gestorequipos.datos.repositorio.TareaRepositorio
@@ -18,10 +21,12 @@ class ContenedorApp(context: Context) {
 
     val baseDatos: AppDatabase = AppDatabase.obtener(context)
     val gestorSesion = GestorSesion(context.applicationContext)
+    val api: DiceBearApi = ClienteRetrofit.api
 
     val sesionRepositorio = SesionRepositorio(baseDatos.usuarioDao(), gestorSesion)
     val proyectoRepositorio = ProyectoRepositorio(baseDatos)
     val tareaRepositorio = TareaRepositorio(baseDatos)
+    val avatarRepositorio = AvatarRepositorio(baseDatos.avatarDao(), baseDatos.usuarioDao(), api)
 
     suspend fun inicializar() = CargadorDatosIniciales.cargarSiVacia(baseDatos)
 }
