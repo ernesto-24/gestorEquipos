@@ -85,7 +85,9 @@ class AvatarViewModel(
             val usuario = sesionRepositorio.usuarioActual.first() ?: return@launch
             if (estilo != usuario.estiloAvatar) {
                 _estado.update { it.copy(guardando = true) }
-                avatarRepositorio.cambiarEstilo(usuario.id, estilo)
+                // La vista previa ya descargada se guarda en el historial, así no hace falta bajarla otra vez.
+                val vistaPrevia = _estado.value.takeIf { it.usuarioId == usuario.id }?.previsualizaciones?.get(estilo)
+                avatarRepositorio.cambiarEstilo(usuario.id, estilo, imagen = vistaPrevia)
                 _estado.update { it.copy(guardando = false) }
             }
             alTerminar()

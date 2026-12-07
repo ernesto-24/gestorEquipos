@@ -14,6 +14,7 @@ import com.example.gestorequipos.ui.pantallas.AccesoScreen
 import com.example.gestorequipos.ui.pantallas.CierreCicloScreen
 import com.example.gestorequipos.ui.pantallas.ElegirAvatarScreen
 import com.example.gestorequipos.ui.pantallas.MisProyectosScreen
+import com.example.gestorequipos.ui.pantallas.PerfilScreen
 import com.example.gestorequipos.ui.pantallas.PremiumScreen
 import com.example.gestorequipos.ui.pantallas.ProyectoScreen
 import com.example.gestorequipos.ui.pantallas.TareaScreen
@@ -22,6 +23,7 @@ import com.example.gestorequipos.ui.viewmodel.AvatarViewModel
 import com.example.gestorequipos.ui.viewmodel.CierreCicloViewModel
 import com.example.gestorequipos.ui.viewmodel.FabricaViewModel
 import com.example.gestorequipos.ui.viewmodel.MisProyectosViewModel
+import com.example.gestorequipos.ui.viewmodel.PerfilViewModel
 import com.example.gestorequipos.ui.viewmodel.PremiumViewModel
 import com.example.gestorequipos.ui.viewmodel.ProyectoViewModel
 import com.example.gestorequipos.ui.viewmodel.TareaViewModel
@@ -33,6 +35,7 @@ enum class Pantalla {
     TAREA,
     CIERRE_CICLO,
     PREMIUM,
+    PERFIL,
     ELEGIR_AVATAR
 }
 
@@ -73,6 +76,7 @@ private fun NavegacionPantallas(avatarViewModel: AvatarViewModel) {
     val volver: () -> Unit = {
         pantallaActual = when (pantalla) {
             Pantalla.TAREA, Pantalla.CIERRE_CICLO -> Pantalla.PROYECTO
+            Pantalla.ELEGIR_AVATAR -> Pantalla.PERFIL
             else -> Pantalla.MIS_PROYECTOS
         }
     }
@@ -97,7 +101,7 @@ private fun NavegacionPantallas(avatarViewModel: AvatarViewModel) {
                 },
                 onCrearProyecto = vm::crearProyecto,
                 onHaztePremium = { pantallaActual = Pantalla.PREMIUM },
-                onElegirAvatar = { pantallaActual = Pantalla.ELEGIR_AVATAR },
+                onAbrirPerfil = { pantallaActual = Pantalla.PERFIL },
                 onCerrarSesion = {
                     vm.cerrarSesion()
                     pantallaActual = Pantalla.MIS_PROYECTOS
@@ -166,6 +170,16 @@ private fun NavegacionPantallas(avatarViewModel: AvatarViewModel) {
                 onMejorarAPremium = { vm.mejorarAPremium(alTerminar = volver) },
                 onVolver = volver,
                 onLimpiarError = vm::limpiarError
+            )
+        }
+
+        Pantalla.PERFIL -> {
+            val vm: PerfilViewModel = viewModel(factory = FabricaViewModel.general)
+            val estado by vm.estado.collectAsStateWithLifecycle()
+            PerfilScreen(
+                estado = estado,
+                onCambiarAvatar = { pantallaActual = Pantalla.ELEGIR_AVATAR },
+                onVolver = volver
             )
         }
 

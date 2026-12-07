@@ -25,6 +25,24 @@ data class Usuario(
     val estiloAvatar: EstiloAvatar = EstiloAvatar.ADVENTURER
 )
 
+/** Un avatar que tuvo el usuario: el estilo, su imagen (si se pudo descargar) y desde cuándo lo usa. */
+data class EntradaHistorialAvatar(
+    val id: Long,
+    val estilo: EstiloAvatar,
+    val imagen: ByteArray?,
+    val desde: LocalDateTime
+) {
+    // Un ByteArray se compara por referencia; aquí se compara su contenido.
+    override fun equals(other: Any?): Boolean =
+        other is EntradaHistorialAvatar &&
+            id == other.id &&
+            estilo == other.estilo &&
+            imagen.contentEquals(other.imagen) &&
+            desde == other.desde
+
+    override fun hashCode(): Int = listOf(id, estilo, imagen.contentHashCode(), desde).hashCode()
+}
+
 data class NivelPeso(
     val id: String,
     val etiqueta: String,

@@ -9,6 +9,7 @@ import androidx.room.TypeConverters
 import com.example.gestorequipos.datos.local.dao.AvatarDao
 import com.example.gestorequipos.datos.local.dao.CicloDao
 import com.example.gestorequipos.datos.local.dao.EntregaDao
+import com.example.gestorequipos.datos.local.dao.HistorialAvatarDao
 import com.example.gestorequipos.datos.local.dao.PlantillaDao
 import com.example.gestorequipos.datos.local.dao.ProyectoDao
 import com.example.gestorequipos.datos.local.dao.TareaDao
@@ -17,6 +18,7 @@ import com.example.gestorequipos.datos.local.entidades.AdjuntoEntity
 import com.example.gestorequipos.datos.local.entidades.AvatarEntity
 import com.example.gestorequipos.datos.local.entidades.CicloEntity
 import com.example.gestorequipos.datos.local.entidades.EntregaEntity
+import com.example.gestorequipos.datos.local.entidades.HistorialAvatarEntity
 import com.example.gestorequipos.datos.local.entidades.MiembroEntity
 import com.example.gestorequipos.datos.local.entidades.NivelPesoEntity
 import com.example.gestorequipos.datos.local.entidades.PlantillaEntity
@@ -45,9 +47,10 @@ class Convertidores {
         TareaEntity::class,
         EntregaEntity::class,
         AdjuntoEntity::class,
-        AvatarEntity::class
+        AvatarEntity::class,
+        HistorialAvatarEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 @TypeConverters(Convertidores::class)
@@ -60,6 +63,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun tareaDao(): TareaDao
     abstract fun entregaDao(): EntregaDao
     abstract fun avatarDao(): AvatarDao
+    abstract fun historialAvatarDao(): HistorialAvatarDao
 
     companion object {
         private const val NOMBRE = "gestor_equipos.db"
@@ -70,7 +74,7 @@ abstract class AppDatabase : RoomDatabase() {
         fun obtener(context: Context): AppDatabase =
             instancia ?: synchronized(this) {
                 instancia ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, NOMBRE)
-                    // Versión 2 agrega la tabla "avatares". No escribimos una migración: si la BD es de
+                    // Versión 2 agrega la tabla "avatares" y la 3, "historial_avatares". No escribimos una migración: si la BD es de
                     // una versión anterior, Room la borra y la crea de nuevo. No se pierde nada importante
                     // porque al quedar vacía CargadorDatosIniciales vuelve a copiar DatosEjemplo solo.
                     .fallbackToDestructiveMigration(true)

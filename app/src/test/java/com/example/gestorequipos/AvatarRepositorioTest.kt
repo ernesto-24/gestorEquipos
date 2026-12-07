@@ -1,8 +1,10 @@
 package com.example.gestorequipos
 
 import com.example.gestorequipos.datos.local.dao.AvatarDao
+import com.example.gestorequipos.datos.local.dao.HistorialAvatarDao
 import com.example.gestorequipos.datos.local.dao.UsuarioDao
 import com.example.gestorequipos.datos.local.entidades.AvatarEntity
+import com.example.gestorequipos.datos.local.entidades.HistorialAvatarEntity
 import com.example.gestorequipos.datos.local.entidades.UsuarioEntity
 import com.example.gestorequipos.datos.remoto.DiceBearApi
 import com.example.gestorequipos.datos.repositorio.AvatarRepositorio
@@ -10,6 +12,7 @@ import com.example.gestorequipos.modelo.EstiloAvatar
 import com.example.gestorequipos.modelo.TipoPlan
 import com.example.gestorequipos.modelo.Usuario
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
@@ -30,7 +33,8 @@ class AvatarRepositorioTest {
 
     private val dao = AvatarDaoFalso()
     private val api = DiceBearApiFalsa(imagenNueva)
-    private val repositorio = AvatarRepositorio(dao, UsuarioDaoFalso(), api, ahora = { 1_000L })
+    private val historialDao = HistorialAvatarDaoFalso()
+    private val repositorio = AvatarRepositorio(dao, UsuarioDaoFalso(), api, historialDao, ahora = { 1_000L })
 
     @Test
     fun siEstaEnCacheConElMismoEstiloNoUsaInternet() = runBlocking {
@@ -68,6 +72,34 @@ class AvatarRepositorioTest {
 
         assertNull(repositorio.obtener(usuario))
         assertNull(dao.buscar("u1"))
+    }
+
+    @Test
+    fun elHistorialGuardaCadaEstiloSinRepetir() = runBlocking {
+        repositorio.obtener(usuario) // primer avatar: Robot
+        repositorio.obtener(usuario) // el mismo estilo no se repite
+        repositorio.cambiarEstilo("u1", EstiloAvatar.LORELEI, imagen = imagenVieja)
+
+        val historial = repositorio.historial("u1").first()
+        assertEquals(listOf(EstiloAvatar.LORELEI, EstiloAvatar.BOTTTS), historial.map { it.estilo })
+        assertArrayEquals(imagenVieja, historial[0].imagen)
+        assertArrayEquals(imagenNueva, historial[1].imagen)
+    }
+}
+
+private class HistorialAvatarDaoFalso : HistorialAvatarDao {
+    private val filas = MutableStateFlow<List<HistorialAvatarEntity>>(emptyList())
+
+    // Mismo orden que la consulta real: el más nuevo primero.
+    override fun observarDeUsuario(usuarioId: String): Flow<List<HistorialAvatarEntity>> =
+        filas.map { lista -> lista.filter { it.usuarioId == usuarioId }.sortedWith(compareByDescending<HistorialAvatarEntity> { it.desde }.thenByDescending { it.id }) }
+
+    override suspend fun ultimo(usuarioId: String): HistorialAvatarEntity? = observarDeUsuario(usuarioId).first().firstOrNull()
+    override suspend fun insertar(entrada: HistorialAvatarEntity) {
+        filas.value = filas.value + entrada.copy(id = filas.value.size + 1L)
+    }
+    override suspend fun ponerImagen(id: Long, imagen: ByteArray) {
+        filas.value = filas.value.map { if (it.id == id) it.copy(imagen = imagen) else it }
     }
 }
 

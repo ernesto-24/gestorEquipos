@@ -60,7 +60,7 @@ fun MisProyectosScreen(
     onAbrirProyecto: (proyectoId: String) -> Unit,
     onCrearProyecto: (nombre: String, alCrear: () -> Unit) -> Unit,
     onHaztePremium: () -> Unit,
-    onElegirAvatar: () -> Unit,
+    onAbrirPerfil: () -> Unit,
     onCerrarSesion: () -> Unit,
     onLimpiarError: () -> Unit
 ) {
@@ -107,7 +107,7 @@ fun MisProyectosScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(Espaciado.entreElementos)
         ) {
-            item { CabeceraUsuario(usuario, onElegirAvatar) }
+            item { CabeceraUsuario(usuario, onAbrirPerfil) }
             if (estado.proyectos.isEmpty()) {
                 item {
                     EstadoVacio(
@@ -156,7 +156,7 @@ fun MisProyectosScreen(
 }
 
 @Composable
-private fun CabeceraUsuario(usuario: Usuario, onElegirAvatar: () -> Unit) {
+private fun CabeceraUsuario(usuario: Usuario, onAbrirPerfil: () -> Unit) {
     Tarjeta(
         modifier = Modifier.fillMaxWidth(),
         colores = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
@@ -170,7 +170,7 @@ private fun CabeceraUsuario(usuario: Usuario, onElegirAvatar: () -> Unit) {
                 tamano = 56.dp,
                 modifier = Modifier
                     .clip(CircleShape)
-                    .clickable(onClickLabel = "Cambiar avatar", onClick = onElegirAvatar)
+                    .clickable(onClickLabel = "Ver mi perfil", onClick = onAbrirPerfil)
             )
             Column(modifier = Modifier.padding(start = Espaciado.pantalla)) {
                 Text(
@@ -181,7 +181,7 @@ private fun CabeceraUsuario(usuario: Usuario, onElegirAvatar: () -> Unit) {
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "Toca tu avatar para cambiarlo",
+                    text = "Toca tu avatar para ver tu perfil",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
@@ -266,7 +266,7 @@ private fun VistaPreviaMisProyectosScreen() {
             onAbrirProyecto = {},
             onCrearProyecto = { _, _ -> },
             onHaztePremium = {},
-            onElegirAvatar = {},
+            onAbrirPerfil = {},
             onCerrarSesion = {},
             onLimpiarError = {}
         )
@@ -286,7 +286,7 @@ private fun VistaPreviaMisProyectosVacio() {
             onAbrirProyecto = {},
             onCrearProyecto = { _, _ -> },
             onHaztePremium = {},
-            onElegirAvatar = {},
+            onAbrirPerfil = {},
             onCerrarSesion = {},
             onLimpiarError = {}
         )

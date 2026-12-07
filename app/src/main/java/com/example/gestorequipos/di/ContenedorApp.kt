@@ -26,7 +26,12 @@ class ContenedorApp(context: Context) {
     val sesionRepositorio = SesionRepositorio(baseDatos.usuarioDao(), gestorSesion)
     val proyectoRepositorio = ProyectoRepositorio(baseDatos)
     val tareaRepositorio = TareaRepositorio(baseDatos)
-    val avatarRepositorio = AvatarRepositorio(baseDatos.avatarDao(), baseDatos.usuarioDao(), api)
+    val avatarRepositorio = AvatarRepositorio(
+        baseDatos.avatarDao(),
+        baseDatos.usuarioDao(),
+        api,
+        baseDatos.historialAvatarDao()
+    )
 
     suspend fun inicializar() = CargadorDatosIniciales.cargarSiVacia(baseDatos)
 }
