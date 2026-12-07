@@ -1,0 +1,150 @@
+openapi: 3.0.3
+info:
+  title: Historial de avatares - SQLite Cloud
+  version: 1.0.0
+  description: |
+    Parte de la API REST de SQLite Cloud (Weblite) que usa Gestor de Equipos para guardar
+    el historial de avatares de cada usuario (tabla `historial_avatares` de la base
+    `listaAvatares.sqlite`). En la app se llama con Retrofit (`SQLiteCloudApi`).
+
+    Para probarla: pega este archivo en https://editor.swagger.io, toca **Authorize** y pon
+    tu API key (la misma de `local.properties`). Nunca subas la key al repositorio.
+servers:
+  - url: https://cchzavwzdz.g1.gateway.sqlite.cloud
+security:
+  - apiKey: []
+paths:
+  /v2/weblite/sql:
+    get:
+      summary: Leer el historial de un usuario
+      description: Ejecuta un SELECT. La app pide las filas de un correo, de la más nueva a la más vieja.
+      operationId: consultar
+      tags: [Historial]
+      parameters:
+        - name: sql
+          in: query
+          required: true
+          schema:
+            type: string
+          example: "SELECT id, correo, estilo, desde FROM historial_avatares WHERE correo = 'ernestoberthon2022@gmail.com' ORDER BY desde DESC, id DESC"
+        - name: database
+          in: query
+          required: true
+          schema:
+            type: string
+          example: listaAvatares.sqlite
+      responses:
+        '200':
+          description: Filas del historial
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaHistorial'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+    post:
+      summary: Anotar un avatar nuevo en el historial
+      description: Ejecuta un INSERT. La fecha (`desde`) la pone el servidor.
+      operationId: ejecutar
+      tags: [Historial]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PeticionSQL'
+            example:
+              sql: "INSERT INTO historial_avatares (correo, estilo) VALUES ('ernestoberthon2022@gmail.com', 'BOTTTS')"
+              database: listaAvatares.sqlite
+      responses:
+        '200':
+          description: Fila guardada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaOk'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+components:
+  securitySchemes:
+    apiKey:
+      type: http
+      scheme: bearer
+      description: "API key de SQLite Cloud en el encabezado `Authorization: Bearer <key>`."
+  schemas:
+    PeticionSQL:
+      type: object
+      required: [sql, database]
+      properties:
+        sql:
+          type: string
+        database:
+          type: string
+          example: listaAvatares.sqlite
+    FilaHistorialRemota:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        correo:
+          type: string
+          example: ernestoberthon2022@gmail.com
+        estilo:
+          type: string
+          description: Nombre del enum EstiloAvatar de la app.
+          enum: [ADVENTURER, BOTTTS, FUN_EMOJI, LORELEI, INITIALS]
+          example: BOTTTS
+        desde:
+          type: string
+          description: Hora del servidor en UTC.
+          example: "2026-12-07T13:40:38Z"
+    RespuestaHistorial:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/FilaHistorialRemota'
+        metadata:
+          type: object
+    RespuestaOk:
+      type: object
+      properties:
+        data:
+          type: string
+          example: OK
+        metadata:
+          type: object
+    Error:
+      type: object
+      properties:
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              status:
+                type: string
+                example: "400"
+              code:
+                type: string
+                example: sqlite_error
+              title:
+                type: string
+                example: Bad Request
+              detail:
+                type: string
+                example: "no such table: historial_avatares"
+  responses:
+    Error:
+      description: Error de SQLite Cloud (SQL inválido, sin permiso o key incorrecta)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
