@@ -9,7 +9,6 @@ import com.example.gestorequipos.datos.local.entidades.AdjuntoEntity
 import com.example.gestorequipos.datos.local.entidades.AvatarEntity
 import com.example.gestorequipos.datos.local.entidades.CicloEntity
 import com.example.gestorequipos.datos.local.entidades.EntregaEntity
-import com.example.gestorequipos.datos.local.entidades.HistorialAvatarEntity
 import com.example.gestorequipos.datos.local.entidades.MiembroEntity
 import com.example.gestorequipos.datos.local.entidades.NivelPesoEntity
 import com.example.gestorequipos.datos.local.entidades.PlantillaConNiveles
@@ -177,20 +176,4 @@ interface AvatarDao {
     /** Borra los avatares descargados antes de [antesDe] (milisegundos). */
     @Query("DELETE FROM avatares WHERE descargadoEn < :antesDe")
     suspend fun borrarViejos(antesDe: Long)
-}
-
-@Dao
-interface HistorialAvatarDao {
-    /** Historial del usuario, del avatar más nuevo al más viejo. */
-    @Query("SELECT * FROM historial_avatares WHERE usuarioId = :usuarioId ORDER BY desde DESC, id DESC")
-    fun observarDeUsuario(usuarioId: String): Flow<List<HistorialAvatarEntity>>
-
-    @Query("SELECT * FROM historial_avatares WHERE usuarioId = :usuarioId ORDER BY desde DESC, id DESC LIMIT 1")
-    suspend fun ultimo(usuarioId: String): HistorialAvatarEntity?
-
-    @Insert
-    suspend fun insertar(entrada: HistorialAvatarEntity)
-
-    @Query("UPDATE historial_avatares SET imagen = :imagen WHERE id = :id")
-    suspend fun ponerImagen(id: Long, imagen: ByteArray)
 }

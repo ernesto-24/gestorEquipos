@@ -11,9 +11,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,13 +49,14 @@ import java.time.LocalDateTime
 fun PerfilScreen(
     estado: PerfilUiState,
     onCambiarAvatar: () -> Unit,
+    onReintentar: () -> Unit,
     onVolver: () -> Unit
 ) {
     Scaffold(
         topBar = { BarraSuperior(titulo = "Mi perfil", onVolver = onVolver) }
     ) { espacioInterno ->
         val usuario = estado.usuario
-        if (estado.cargando || usuario == null) {
+        if (usuario == null) {
             Cargando(Modifier.padding(espacioInterno))
             return@Scaffold
         }
@@ -66,21 +69,35 @@ fun PerfilScreen(
         ) {
             item { CabeceraPerfil(usuario, onCambiarAvatar) }
             item { TituloSeccion("Historial de avatares", Modifier.padding(top = Espaciado.pequeno)) }
-            if (estado.historial.isEmpty()) {
-                item {
+            when {
+                estado.cargando -> item { Cargando() }
+                estado.sinConexion -> item {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        EstadoVacio(
+                            icono = Icons.Default.Warning,
+                            titulo = "Sin conexión",
+                            mensaje = "El historial se guarda en la nube. Revisa tu internet."
+                        )
+                        OutlinedButton(onClick = onReintentar) { Text("Reintentar") }
+                    }
+                }
+                estado.historial.isEmpty() -> item {
                     EstadoVacio(
                         icono = Icons.Default.Face,
                         titulo = "Todavía no hay historial",
                         mensaje = "Cada avatar que elijas quedará guardado aquí."
                     )
                 }
-            }
-            items(estado.historial, key = { it.id }) { entrada ->
-                FilaHistorial(
-                    entrada = entrada,
-                    usuario = usuario,
-                    esActual = entrada == estado.historial.first()
-                )
+                else -> items(estado.historial, key = { it.id }) { entrada ->
+                    FilaHistorial(
+                        entrada = entrada,
+                        usuario = usuario,
+                        esActual = entrada == estado.historial.first()
+                    )
+                }
             }
         }
     }
@@ -163,6 +180,7 @@ private fun VistaPreviaPerfilScreen() {
                 cargando = false
             ),
             onCambiarAvatar = {},
+            onReintentar = {},
             onVolver = {}
         )
     }
@@ -170,11 +188,12 @@ private fun VistaPreviaPerfilScreen() {
 
 @VistaPreviaClaroOscuro
 @Composable
-private fun VistaPreviaPerfilSinHistorial() {
+private fun VistaPreviaPerfilSinConexion() {
     GestorEquiposTheme {
         PerfilScreen(
-            estado = PerfilUiState(usuario = DatosEjemplo.ernesto, cargando = false),
+            estado = PerfilUiState(usuario = DatosEjemplo.ernesto, cargando = false, sinConexion = true),
             onCambiarAvatar = {},
+            onReintentar = {},
             onVolver = {}
         )
     }

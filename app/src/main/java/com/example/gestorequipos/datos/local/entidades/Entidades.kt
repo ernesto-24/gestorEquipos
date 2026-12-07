@@ -241,36 +241,3 @@ data class AvatarEntity(
     override fun hashCode(): Int =
         listOf(usuarioId, estilo, semilla, imagen.contentHashCode(), descargadoEn).hashCode()
 }
-
-/** Cada estilo de avatar que tuvo un usuario, para mostrar su historial en el perfil. */
-@Entity(
-    tableName = "historial_avatares",
-    foreignKeys = [
-        ForeignKey(
-            entity = UsuarioEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["usuarioId"],
-            onDelete = ForeignKey.CASCADE
-        )
-    ],
-    indices = [Index("usuarioId")]
-)
-data class HistorialAvatarEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val usuarioId: String,
-    val estilo: EstiloAvatar,
-    /** PNG del avatar; null si todavía no se pudo descargar (sin internet). */
-    val imagen: ByteArray?,
-    /** Desde cuándo usa este estilo, en milisegundos. */
-    val desde: Long
-) {
-    override fun equals(other: Any?): Boolean =
-        other is HistorialAvatarEntity &&
-            id == other.id &&
-            usuarioId == other.usuarioId &&
-            estilo == other.estilo &&
-            imagen.contentEquals(other.imagen) &&
-            desde == other.desde
-
-    override fun hashCode(): Int = listOf(id, usuarioId, estilo, imagen.contentHashCode(), desde).hashCode()
-}

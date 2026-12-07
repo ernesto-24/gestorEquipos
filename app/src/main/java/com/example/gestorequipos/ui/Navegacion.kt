@@ -179,6 +179,7 @@ private fun NavegacionPantallas(avatarViewModel: AvatarViewModel) {
             PerfilScreen(
                 estado = estado,
                 onCambiarAvatar = { pantallaActual = Pantalla.ELEGIR_AVATAR },
+                onReintentar = vm::recargar,
                 onVolver = volver
             )
         }

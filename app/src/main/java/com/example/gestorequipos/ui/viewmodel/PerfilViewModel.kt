@@ -7,36 +7,56 @@ import com.example.gestorequipos.datos.repositorio.SesionRepositorio
 import com.example.gestorequipos.modelo.EntradaHistorialAvatar
 import com.example.gestorequipos.modelo.Usuario
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 
 data class PerfilUiState(
     val usuario: Usuario? = null,
     /** Avatares que tuvo el usuario, del actual al más viejo. */
     val historial: List<EntradaHistorialAvatar> = emptyList(),
-    val cargando: Boolean = true
+    val cargando: Boolean = true,
+    /** Se cargó el usuario pero el historial está en la nube y no hubo conexión. */
+    val sinConexion: Boolean = false
 )
 
-/** Página personal del usuario: sus datos y el historial de sus avatares. */
+/** Página personal del usuario: sus datos y el historial de sus avatares (guardado en la nube). */
 class PerfilViewModel(
     avatarRepositorio: AvatarRepositorio,
     sesionRepositorio: SesionRepositorio
 ) : ViewModel() {
 
+    private val recargas = MutableStateFlow(0)
+
     @OptIn(ExperimentalCoroutinesApi::class)
-    val estado: StateFlow<PerfilUiState> = sesionRepositorio.usuarioActual
+    val estado: StateFlow<PerfilUiState> = combine(sesionRepositorio.usuarioActual, recargas) { usuario, _ -> usuario }
         .flatMapLatest { usuario ->
-            if (usuario == null) {
-                flowOf(PerfilUiState(cargando = false))
-            } else {
-                avatarRepositorio.historial(usuario.id).map { historial ->
-                    PerfilUiState(usuario = usuario, historial = historial, cargando = false)
+            flow {
+                if (usuario == null) {
+                    emit(PerfilUiState(cargando = false))
+                    return@flow
                 }
+                // El usuario se ve enseguida; el historial llega cuando responde la nube.
+                emit(PerfilUiState(usuario = usuario, cargando = true))
+                val historial = avatarRepositorio.historial(usuario)
+                emit(
+                    PerfilUiState(
+                        usuario = usuario,
+                        historial = historial.orEmpty(),
+                        cargando = false,
+                        sinConexion = historial == null
+                    )
+                )
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PerfilUiState())
+
+    /** Vuelve a pedir el historial a la nube (por ejemplo, después de quedarse sin internet). */
+    fun recargar() {
+        recargas.value++
+    }
 }

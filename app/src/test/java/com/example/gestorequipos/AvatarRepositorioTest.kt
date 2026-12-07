@@ -1,18 +1,20 @@
 package com.example.gestorequipos
 
 import com.example.gestorequipos.datos.local.dao.AvatarDao
-import com.example.gestorequipos.datos.local.dao.HistorialAvatarDao
 import com.example.gestorequipos.datos.local.dao.UsuarioDao
 import com.example.gestorequipos.datos.local.entidades.AvatarEntity
-import com.example.gestorequipos.datos.local.entidades.HistorialAvatarEntity
 import com.example.gestorequipos.datos.local.entidades.UsuarioEntity
 import com.example.gestorequipos.datos.remoto.DiceBearApi
+import com.example.gestorequipos.datos.remoto.FilaHistorialRemota
+import com.example.gestorequipos.datos.remoto.PeticionSQL
+import com.example.gestorequipos.datos.remoto.RespuestaSQLiteCloud
+import com.example.gestorequipos.datos.remoto.SQLiteCloudApi
 import com.example.gestorequipos.datos.repositorio.AvatarRepositorio
+import com.example.gestorequipos.datos.repositorio.HistorialAvatarRepositorio
 import com.example.gestorequipos.modelo.EstiloAvatar
 import com.example.gestorequipos.modelo.TipoPlan
 import com.example.gestorequipos.modelo.Usuario
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
@@ -23,6 +25,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.io.IOException
+import java.time.ZoneOffset
 
 /** Regla de la caché de avatares, con un DAO y una API falsos (sin Room ni internet). */
 class AvatarRepositorioTest {
@@ -33,8 +36,14 @@ class AvatarRepositorioTest {
 
     private val dao = AvatarDaoFalso()
     private val api = DiceBearApiFalsa(imagenNueva)
-    private val historialDao = HistorialAvatarDaoFalso()
-    private val repositorio = AvatarRepositorio(dao, UsuarioDaoFalso(), api, historialDao, ahora = { 1_000L })
+    private val nube = SQLiteCloudApiFalsa()
+    private val repositorio = AvatarRepositorio(
+        dao,
+        UsuarioDaoFalso(),
+        api,
+        HistorialAvatarRepositorio(nube, zona = ZoneOffset.UTC),
+        ahora = { 1_000L }
+    )
 
     @Test
     fun siEstaEnCacheConElMismoEstiloNoUsaInternet() = runBlocking {
@@ -75,31 +84,43 @@ class AvatarRepositorioTest {
     }
 
     @Test
-    fun elHistorialGuardaCadaEstiloSinRepetir() = runBlocking {
-        repositorio.obtener(usuario) // primer avatar: Robot
-        repositorio.obtener(usuario) // el mismo estilo no se repite
-        repositorio.cambiarEstilo("u1", EstiloAvatar.LORELEI, imagen = imagenVieja)
+    fun elHistorialDeLaNubeAnotaElEstiloActualYEscapaElCorreo() = runBlocking {
+        val conComilla = usuario.copy(correo = "o'brien@ejemplo.com")
+        nube.filas += FilaHistorialRemota(1, conComilla.correo, "LORELEI", "2026-12-01T10:00:00Z")
 
-        val historial = repositorio.historial("u1").first()
-        assertEquals(listOf(EstiloAvatar.LORELEI, EstiloAvatar.BOTTTS), historial.map { it.estilo })
-        assertArrayEquals(imagenVieja, historial[0].imagen)
-        assertArrayEquals(imagenNueva, historial[1].imagen)
+        val historial = repositorio.historial(conComilla)!!
+
+        // El último de la nube era Ilustración y ahora usa Robot: se anotó Robot primero.
+        assertEquals(listOf(EstiloAvatar.BOTTTS, EstiloAvatar.LORELEI), historial.map { it.estilo })
+        assertEquals("INSERT INTO historial_avatares (correo, estilo) VALUES ('o''brien@ejemplo.com', 'BOTTTS')", nube.ejecutadas.single())
+        assertEquals(10, historial[1].desde.hour)
+    }
+
+    @Test
+    fun sinInternetElHistorialEsNull() = runBlocking {
+        nube.error = IOException("sin internet")
+
+        assertNull(repositorio.historial(usuario))
     }
 }
 
-private class HistorialAvatarDaoFalso : HistorialAvatarDao {
-    private val filas = MutableStateFlow<List<HistorialAvatarEntity>>(emptyList())
+/** Nube falsa: guarda las filas en una lista y entiende solo el SELECT y el INSERT del repositorio. */
+private class SQLiteCloudApiFalsa : SQLiteCloudApi {
+    val filas = mutableListOf<FilaHistorialRemota>()
+    val ejecutadas = mutableListOf<String>()
+    var error: IOException? = null
 
-    // Mismo orden que la consulta real: el más nuevo primero.
-    override fun observarDeUsuario(usuarioId: String): Flow<List<HistorialAvatarEntity>> =
-        filas.map { lista -> lista.filter { it.usuarioId == usuarioId }.sortedWith(compareByDescending<HistorialAvatarEntity> { it.desde }.thenByDescending { it.id }) }
-
-    override suspend fun ultimo(usuarioId: String): HistorialAvatarEntity? = observarDeUsuario(usuarioId).first().firstOrNull()
-    override suspend fun insertar(entrada: HistorialAvatarEntity) {
-        filas.value = filas.value + entrada.copy(id = filas.value.size + 1L)
+    override suspend fun consultar(sql: String, baseDatos: String): RespuestaSQLiteCloud<List<FilaHistorialRemota>> {
+        error?.let { throw it }
+        return RespuestaSQLiteCloud(filas.sortedByDescending { it.desde })
     }
-    override suspend fun ponerImagen(id: Long, imagen: ByteArray) {
-        filas.value = filas.value.map { if (it.id == id) it.copy(imagen = imagen) else it }
+
+    override suspend fun ejecutar(peticion: PeticionSQL): RespuestaSQLiteCloud<Any> {
+        error?.let { throw it }
+        ejecutadas += peticion.sql
+        val valores = Regex("VALUES \\('(.*)', '(.*)'\\)").find(peticion.sql)!!.groupValues
+        filas += FilaHistorialRemota(filas.size + 1L, valores[1].replace("''", "'"), valores[2], "2026-12-07T12:00:00Z")
+        return RespuestaSQLiteCloud("OK")
     }
 }
 

@@ -5,8 +5,10 @@ import android.content.Context
 import com.example.gestorequipos.datos.local.AppDatabase
 import com.example.gestorequipos.datos.local.CargadorDatosIniciales
 import com.example.gestorequipos.datos.remoto.ClienteRetrofit
+import com.example.gestorequipos.datos.remoto.ClienteSQLiteCloud
 import com.example.gestorequipos.datos.remoto.DiceBearApi
 import com.example.gestorequipos.datos.repositorio.AvatarRepositorio
+import com.example.gestorequipos.datos.repositorio.HistorialAvatarRepositorio
 import com.example.gestorequipos.datos.repositorio.ProyectoRepositorio
 import com.example.gestorequipos.datos.repositorio.SesionRepositorio
 import com.example.gestorequipos.datos.repositorio.TareaRepositorio
@@ -30,7 +32,7 @@ class ContenedorApp(context: Context) {
         baseDatos.avatarDao(),
         baseDatos.usuarioDao(),
         api,
-        baseDatos.historialAvatarDao()
+        HistorialAvatarRepositorio(ClienteSQLiteCloud.api)
     )
 
     suspend fun inicializar() = CargadorDatosIniciales.cargarSiVacia(baseDatos)
