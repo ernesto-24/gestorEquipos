@@ -9,6 +9,8 @@ import com.example.gestorequipos.modelo.EstiloAvatar
 import com.example.gestorequipos.modelo.Usuario
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import retrofit2.HttpException
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -49,15 +51,22 @@ class AvatarRepositorio(
     // Imágenes de estilos viejos del historial, solo en memoria (se pueden volver a pedir a DiceBear).
     private val imagenesHistorial = ConcurrentHashMap<String, ByteArray>()
 
+    // Solo una operación del historial a la vez, para no anotar el mismo estilo dos veces.
+    private val candadoHistorial = Mutex()
+
     /**
      * Cambia el estilo del usuario y lo anota en el historial de la nube. [imagen] es la vista
      * previa ya descargada, para no pedirla otra vez al mostrar el historial.
      * La próxima vez que se pida su avatar se descargará el nuevo.
      */
     suspend fun cambiarEstilo(usuario: Usuario, estilo: EstiloAvatar, imagen: ByteArray? = null) {
-        usuarioDao.actualizarEstiloAvatar(usuario.id, estilo)
         if (imagen != null) imagenesHistorial[claveImagen(usuario.correo, estilo)] = imagen
-        historialRepositorio.agregar(usuario.correo, estilo)
+        // Primero la nube y después Room: al cambiar Room, el perfil se recarga y ya encuentra
+        // el estilo nuevo anotado, así no lo anota otra vez. El candado evita que se crucen.
+        candadoHistorial.withLock {
+            historialRepositorio.agregar(usuario.correo, estilo)
+            usuarioDao.actualizarEstiloAvatar(usuario.id, estilo)
+        }
     }
 
     /**
@@ -68,11 +77,15 @@ class AvatarRepositorio(
      * se anota ahora.
      */
     suspend fun historial(usuario: Usuario): List<EntradaHistorialAvatar>? {
-        var registros = historialRepositorio.obtener(usuario.correo) ?: return null
-        if (registros.firstOrNull()?.estilo != usuario.estiloAvatar &&
-            historialRepositorio.agregar(usuario.correo, usuario.estiloAvatar)
-        ) {
-            registros = historialRepositorio.obtener(usuario.correo) ?: return null
+        val registros = candadoHistorial.withLock {
+            val leidos = historialRepositorio.obtener(usuario.correo) ?: return null
+            if (leidos.firstOrNull()?.estilo != usuario.estiloAvatar &&
+                historialRepositorio.agregar(usuario.correo, usuario.estiloAvatar)
+            ) {
+                historialRepositorio.obtener(usuario.correo) ?: return null
+            } else {
+                leidos
+            }
         }
         return registros.map { registro ->
             EntradaHistorialAvatar(

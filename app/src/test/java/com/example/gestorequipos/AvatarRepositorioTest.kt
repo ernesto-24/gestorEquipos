@@ -17,6 +17,9 @@ import com.example.gestorequipos.modelo.Usuario
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.ResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -97,6 +100,18 @@ class AvatarRepositorioTest {
     }
 
     @Test
+    fun alCambiarElEstiloNoSeAnotaDosVeces() = runBlocking {
+        // Al cambiar el estilo, el perfil se recarga a la vez con el usuario ya actualizado.
+        val conLorelei = usuario.copy(estiloAvatar = EstiloAvatar.LORELEI)
+        coroutineScope {
+            launch { repositorio.cambiarEstilo(usuario, EstiloAvatar.LORELEI) }
+            launch { repositorio.historial(conLorelei) }
+        }
+
+        assertEquals(listOf("LORELEI"), nube.filas.map { it.estilo })
+    }
+
+    @Test
     fun sinInternetElHistorialEsNull() = runBlocking {
         nube.error = IOException("sin internet")
 
@@ -111,11 +126,13 @@ private class SQLiteCloudApiFalsa : SQLiteCloudApi {
     var error: IOException? = null
 
     override suspend fun consultar(sql: String, baseDatos: String): RespuestaSQLiteCloud<List<FilaHistorialRemota>> {
+        delay(10) // como una petición de red: mientras espera corren otras corrutinas
         error?.let { throw it }
-        return RespuestaSQLiteCloud(filas.sortedByDescending { it.desde })
+        return RespuestaSQLiteCloud(filas.sortedWith(compareByDescending<FilaHistorialRemota> { it.desde }.thenByDescending { it.id }))
     }
 
     override suspend fun ejecutar(peticion: PeticionSQL): RespuestaSQLiteCloud<Any> {
+        delay(50) // escribir tarda más que leer
         error?.let { throw it }
         ejecutadas += peticion.sql
         val valores = Regex("VALUES \\('(.*)', '(.*)'\\)").find(peticion.sql)!!.groupValues
