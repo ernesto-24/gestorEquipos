@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "981571535407",
+    "project_id": "gestor-equipos-upb",
+    "storage_bucket": "gestor-equipos-upb.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:981571535407:android:7de4691c2813f447f73cda",
+        "android_client_info": {
+          "package_name": "com.example.gestorequipos"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA0V63Vqt_LhMbEYZMGqfFx9ZdbzdlX0gg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

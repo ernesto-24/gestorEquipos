@@ -174,6 +174,9 @@ private class UsuarioDaoFalso : UsuarioDao {
     override suspend fun buscarPorCorreo(correo: String): UsuarioEntity? = null
     override suspend fun buscarPorId(id: String): UsuarioEntity? = null
     override fun observarPorId(id: String): Flow<UsuarioEntity?> = MutableStateFlow(null)
+    override fun observarPorCorreo(correo: String): Flow<UsuarioEntity?> = MutableStateFlow(null)
+    override suspend fun insertarSiNoExiste(usuario: UsuarioEntity) = Unit
+    override suspend fun actualizarNombre(correo: String, nombre: String) = Unit
     override suspend fun contar(): Int = 0
     override suspend fun actualizarPlan(id: String, plan: TipoPlan) = Unit
     override suspend fun actualizarEstiloAvatar(id: String, estilo: EstiloAvatar) = Unit

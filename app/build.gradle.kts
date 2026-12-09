@@ -4,6 +4,8 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+    // Firebase: lee app/google-services.json
+    alias(libs.plugins.google.services)
 }
 
 // La API key de SQLite Cloud va en local.properties (no se sube a GitHub):
@@ -67,7 +69,11 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
-    implementation(libs.androidx.datastore.preferences)
+    // Firebase Authentication. El BoM fija versiones compatibles entre sí (firebase-auth no lleva versión).
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.auth)
+    // .await() sobre las tareas (Task) de Firebase dentro de corrutinas
+    implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.retrofit)
     implementation(libs.retrofit.converter.gson)
     implementation(libs.coil.compose)

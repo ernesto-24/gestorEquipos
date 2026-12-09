@@ -47,7 +47,7 @@ class Convertidores {
         AdjuntoEntity::class,
         AvatarEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 @TypeConverters(Convertidores::class)
@@ -71,7 +71,8 @@ abstract class AppDatabase : RoomDatabase() {
             instancia ?: synchronized(this) {
                 instancia ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, NOMBRE)
                     // Versión 2 agrega la tabla "avatares"; la 3 tuvo "historial_avatares", que en la 4
-                    // pasó a la nube (SQLite Cloud). No escribimos una migración: si la BD es de
+                    // pasó a la nube (SQLite Cloud). La 5 quita las contraseñas de "usuarios" (ahora las
+                    // maneja Firebase Authentication). No escribimos una migración: si la BD es de
                     // una versión anterior, Room la borra y la crea de nuevo. No se pierde nada importante
                     // porque al quedar vacía CargadorDatosIniciales vuelve a copiar DatosEjemplo solo.
                     .fallbackToDestructiveMigration(true)

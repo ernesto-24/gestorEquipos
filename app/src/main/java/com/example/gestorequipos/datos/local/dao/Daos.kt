@@ -40,6 +40,16 @@ interface UsuarioDao {
     @Query("SELECT * FROM usuarios WHERE id = :id")
     fun observarPorId(id: String): Flow<UsuarioEntity?>
 
+    @Query("SELECT * FROM usuarios WHERE correo = :correo LIMIT 1")
+    fun observarPorCorreo(correo: String): Flow<UsuarioEntity?>
+
+    /** Crea el usuario solo si su correo todavía no está en Room. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertarSiNoExiste(usuario: UsuarioEntity)
+
+    @Query("UPDATE usuarios SET nombre = :nombre WHERE correo = :correo")
+    suspend fun actualizarNombre(correo: String, nombre: String)
+
     @Query("SELECT COUNT(*) FROM usuarios")
     suspend fun contar(): Int
 

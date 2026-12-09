@@ -58,7 +58,7 @@ private fun NavegacionPantallas(avatarViewModel: AvatarViewModel) {
     var proyectoId by rememberSaveable { mutableStateOf<String?>(null) }
     var tareaId by rememberSaveable { mutableStateOf<String?>(null) }
 
-    // Mientras DataStore no responde no sabemos si hay sesión guardada.
+    // Mientras Firebase no responde no sabemos si hay sesión guardada.
     if (!acceso.sesionComprobada) {
         Cargando()
         return
@@ -87,6 +87,7 @@ private fun NavegacionPantallas(avatarViewModel: AvatarViewModel) {
             estado = acceso,
             onIniciarSesion = accesoViewModel::iniciarSesion,
             onRegistrarse = accesoViewModel::registrarse,
+            onRecuperarContrasena = accesoViewModel::recuperarContrasena,
             onCambiarModo = accesoViewModel::cambiarModo
         )
 

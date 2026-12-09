@@ -12,7 +12,7 @@ import com.example.gestorequipos.datos.repositorio.HistorialAvatarRepositorio
 import com.example.gestorequipos.datos.repositorio.ProyectoRepositorio
 import com.example.gestorequipos.datos.repositorio.SesionRepositorio
 import com.example.gestorequipos.datos.repositorio.TareaRepositorio
-import com.example.gestorequipos.datos.sesion.GestorSesion
+import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -22,10 +22,9 @@ import kotlinx.coroutines.launch
 class ContenedorApp(context: Context) {
 
     val baseDatos: AppDatabase = AppDatabase.obtener(context)
-    val gestorSesion = GestorSesion(context.applicationContext)
     val api: DiceBearApi = ClienteRetrofit.api
 
-    val sesionRepositorio = SesionRepositorio(baseDatos.usuarioDao(), gestorSesion)
+    val sesionRepositorio = SesionRepositorio(baseDatos.usuarioDao(), FirebaseAuth.getInstance())
     val proyectoRepositorio = ProyectoRepositorio(baseDatos)
     val tareaRepositorio = TareaRepositorio(baseDatos)
     val avatarRepositorio = AvatarRepositorio(
