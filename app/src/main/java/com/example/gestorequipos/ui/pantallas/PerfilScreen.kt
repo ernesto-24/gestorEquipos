@@ -18,7 +18,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -31,8 +36,10 @@ import com.example.gestorequipos.modelo.Usuario
 import com.example.gestorequipos.ui.AvatarConImagen
 import com.example.gestorequipos.ui.AvatarUsuario
 import com.example.gestorequipos.ui.BarraSuperior
+import com.example.gestorequipos.ui.CampoDeTexto
 import com.example.gestorequipos.ui.Cargando
 import com.example.gestorequipos.ui.ColorVerde
+import com.example.gestorequipos.ui.DialogoSimple
 import com.example.gestorequipos.ui.Espaciado
 import com.example.gestorequipos.ui.EstadoVacio
 import com.example.gestorequipos.ui.Etiqueta
@@ -41,6 +48,7 @@ import com.example.gestorequipos.ui.TituloSeccion
 import com.example.gestorequipos.ui.VistaPreviaClaroOscuro
 import com.example.gestorequipos.ui.formatoFechaHora
 import com.example.gestorequipos.ui.theme.GestorEquiposTheme
+import com.example.gestorequipos.ui.viewmodel.EliminarCuentaUiState
 import com.example.gestorequipos.ui.viewmodel.PerfilUiState
 import java.time.LocalDateTime
 
@@ -50,8 +58,22 @@ fun PerfilScreen(
     estado: PerfilUiState,
     onCambiarAvatar: () -> Unit,
     onReintentar: () -> Unit,
-    onVolver: () -> Unit
+    onVolver: () -> Unit,
+    eliminarCuenta: EliminarCuentaUiState = EliminarCuentaUiState(),
+    onEliminarCuenta: (contrasena: String) -> Unit = {},
+    onLimpiarErrorEliminarCuenta: () -> Unit = {}
 ) {
+    var mostrarDialogoEliminar by rememberSaveable { mutableStateOf(false) }
+    if (mostrarDialogoEliminar) {
+        DialogoEliminarCuenta(
+            estado = eliminarCuenta,
+            onConfirmar = onEliminarCuenta,
+            onCerrar = {
+                mostrarDialogoEliminar = false
+                onLimpiarErrorEliminarCuenta()
+            }
+        )
+    }
     Scaffold(
         topBar = { BarraSuperior(titulo = "Mi perfil", onVolver = onVolver) }
     ) { espacioInterno ->
@@ -99,6 +121,16 @@ fun PerfilScreen(
                     )
                 }
             }
+            item {
+                TextButton(
+                    onClick = { mostrarDialogoEliminar = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = Espaciado.pantalla)
+                ) {
+                    Text("Eliminar mi cuenta", color = MaterialTheme.colorScheme.error)
+                }
+            }
         }
     }
 }
@@ -136,6 +168,29 @@ private fun CabeceraPerfil(usuario: Usuario, onCambiarAvatar: () -> Unit) {
                 Text("Cambiar avatar")
             }
         }
+    }
+}
+
+/** Pide la contraseña antes de borrar la cuenta: es permanente y Firebase exige confirmarla. */
+@Composable
+private fun DialogoEliminarCuenta(
+    estado: EliminarCuentaUiState,
+    onConfirmar: (contrasena: String) -> Unit,
+    onCerrar: () -> Unit
+) {
+    var contrasena by rememberSaveable { mutableStateOf("") }
+    DialogoSimple(
+        titulo = "¿Eliminar tu cuenta?",
+        textoConfirmar = if (estado.eliminando) "Eliminando…" else "Eliminar",
+        onCerrar = { if (!estado.eliminando) onCerrar() },
+        onConfirmar = { if (!estado.eliminando) onConfirmar(contrasena) },
+        error = estado.error
+    ) {
+        Text(
+            "Se borrará tu cuenta y ya no podrás iniciar sesión con este correo. " +
+                "Esto no se puede deshacer. Escribe tu contraseña para confirmar."
+        )
+        CampoDeTexto(etiqueta = "Contraseña", valor = contrasena, onCambiar = { contrasena = it }, esContrasena = true)
     }
 }
 

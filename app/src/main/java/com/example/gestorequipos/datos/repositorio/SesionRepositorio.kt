@@ -7,9 +7,11 @@ import com.example.gestorequipos.modelo.TipoPlan
 import com.example.gestorequipos.modelo.Usuario
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.FirebaseTooManyRequestsException
+import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.auth.UserProfileChangeRequest
@@ -96,6 +98,29 @@ class SesionRepositorio(
 
     fun cerrarSesion() = auth.signOut()
 
+    /**
+     * Borra la cuenta de Firebase del usuario y cierra la sesión. Los datos locales (Room) y el
+     * historial en la nube no se tocan. Firebase solo deja borrar una cuenta con un inicio de
+     * sesión reciente, por eso primero se vuelve a comprobar la contraseña.
+     */
+    suspend fun eliminarCuenta(contrasena: String): Resultado<Unit> {
+        if (contrasena.isBlank()) return Resultado.Error("Escribe tu contraseña para confirmar")
+        val cuenta = auth.currentUser ?: return Resultado.Error("No hay ninguna sesión abierta")
+        val correo = cuenta.email ?: return Resultado.Error("Esta cuenta no tiene correo")
+        return llamar {
+            try {
+                cuenta.reauthenticate(EmailAuthProvider.getCredential(correo, contrasena)).await()
+            } catch (e: FirebaseAuthInvalidCredentialsException) {
+                throw ContrasenaIncorrecta()
+            }
+            cuenta.delete().await()
+            auth.signOut()
+        }
+    }
+
+    /** La contraseña escrita para confirmar una acción no es la de la cuenta. */
+    private class ContrasenaIncorrecta : Exception()
+
     suspend fun mejorarAPremium() {
         val correo = auth.currentUser?.email?.lowercase() ?: return
         val usuario = usuarioDao.buscarPorCorreo(correo) ?: return
@@ -140,6 +165,8 @@ class SesionRepositorio(
          * dan el mismo mensaje a propósito: no se revela si un correo está registrado.
          */
         fun traducir(e: Exception): String = when (e) {
+            is ContrasenaIncorrecta -> "La contraseña no es correcta."
+            is FirebaseAuthRecentLoginRequiredException -> "Por seguridad, cierra sesión, vuelve a entrar e inténtalo de nuevo."
             is FirebaseAuthWeakPasswordException -> "La contraseña es muy débil. Usa al menos $LARGO_MINIMO caracteres."
             is FirebaseAuthUserCollisionException -> "Ya existe una cuenta con ese correo."
             is FirebaseAuthInvalidUserException,
