@@ -14,6 +14,15 @@ val propiedadesLocales = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 
+// Datos de la llave de firma. Viven en keystore.properties (fuera de git), nunca en este archivo:
+//   storeFile=C:/Claves/gestorequipos/upload-keystore.jks
+//   storePassword=...
+//   keyAlias=upload
+//   keyPassword=...
+val propiedadesFirma = Properties().apply {
+    rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+
 android {
     namespace = "com.example.gestorequipos"
     compileSdk {
@@ -36,8 +45,25 @@ android {
         )
     }
 
+    signingConfigs {
+        create("release") {
+            // Sin keystore.properties (por ejemplo en la PC de un compañero) no se firma, pero compila igual.
+            if (propiedadesFirma.isNotEmpty()) {
+                storeFile = rootProject.file(propiedadesFirma.getProperty("storeFile"))
+                storePassword = propiedadesFirma.getProperty("storePassword")
+                keyAlias = propiedadesFirma.getProperty("keyAlias")
+                keyPassword = propiedadesFirma.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (propiedadesFirma.isNotEmpty()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+            // R8 solo optimiza las bibliotecas (androidx, kotlin). El código de la app no se renombra,
+            // así Gson sigue leyendo los DTO de SQLite Cloud por el nombre de sus campos.
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
