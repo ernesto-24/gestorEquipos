@@ -13,3 +13,12 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Llaves de firma y sus contraseñas: NUNCA se suben
+keystore.properties
+*.jks
+*.keystore
+
+# Paquetes generados
+*.apk
+*.aab
