@@ -11,6 +11,7 @@ import com.example.gestorequipos.modelo.TipoPlan
 import java.time.LocalDate
 import java.time.LocalDateTime
 
+/** Datos del usuario en el teléfono. La contraseña no se guarda aquí: la maneja Firebase Authentication. */
 @Entity(
     tableName = "usuarios",
     indices = [Index(value = ["correo"], unique = true)]
@@ -19,8 +20,6 @@ data class UsuarioEntity(
     @PrimaryKey val id: String,
     val nombre: String,
     val correo: String,
-    val contrasenaHash: String,
-    val sal: String,
     val plan: TipoPlan,
     val estiloAvatar: EstiloAvatar
 )

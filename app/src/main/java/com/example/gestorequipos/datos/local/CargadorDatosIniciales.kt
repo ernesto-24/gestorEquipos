@@ -18,23 +18,13 @@ import com.example.gestorequipos.datos.local.entidades.UsuarioEntity
  */
 object CargadorDatosIniciales {
 
-    /** Contraseñas de los usuarios de prueba; el resto usa [CONTRASENA_POR_DEFECTO]. */
-    private val contrasenasDePrueba = mapOf(
-        "ernestoberthon2022@gmail.com" to "Ernesto2026!",
-        "mauriciomirandam1@upb.edu" to "Mauricio2026!"
-    )
-    private const val CONTRASENA_POR_DEFECTO = "Prueba2026!"
-
     suspend fun cargarSiVacia(db: AppDatabase) {
         if (db.usuarioDao().contar() > 0) return
 
         db.withTransaction {
             db.usuarioDao().insertarTodos(
-                DatosEjemplo.usuarios.map { u ->
-                    val sal = Contrasenas.nuevaSal()
-                    val contrasena = contrasenasDePrueba[u.correo] ?: CONTRASENA_POR_DEFECTO
-                    UsuarioEntity(u.id, u.nombre, u.correo, Contrasenas.hash(contrasena, sal), sal, u.plan, u.estiloAvatar)
-                }
+                // Sin contraseñas: para entrar, cada uno crea su cuenta en Firebase con el mismo correo.
+                DatosEjemplo.usuarios.map { u -> UsuarioEntity(u.id, u.nombre, u.correo, u.plan, u.estiloAvatar) }
             )
 
             val plantillas = DatosEjemplo.proyectos.mapNotNull { it.plantilla }.distinctBy { it.id }

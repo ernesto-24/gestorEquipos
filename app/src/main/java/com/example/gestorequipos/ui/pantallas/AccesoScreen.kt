@@ -47,6 +47,7 @@ fun AccesoScreen(
     estado: AccesoUiState,
     onIniciarSesion: (correo: String, contrasena: String) -> Unit,
     onRegistrarse: (nombre: String, correo: String, contrasena: String) -> Unit,
+    onRecuperarContrasena: (correo: String) -> Unit,
     onCambiarModo: () -> Unit
 ) {
     var nombre by rememberSaveable { mutableStateOf("") }
@@ -114,6 +115,13 @@ fun AccesoScreen(
                     if (estado.error != null) {
                         TarjetaError(estado.error)
                     }
+                    if (estado.info != null) {
+                        Text(
+                            text = estado.info,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     Button(
                         onClick = {
                             if (estado.modoRegistro) onRegistrarse(nombre, correo, contrasena)
@@ -137,6 +145,15 @@ fun AccesoScreen(
                             )
                         }
                     }
+                    if (!estado.modoRegistro) {
+                        TextButton(
+                            onClick = { onRecuperarContrasena(correo) },
+                            enabled = !estado.cargando,
+                            modifier = Modifier.align(Alignment.CenterHorizontally)
+                        ) {
+                            Text("Olvidé mi contraseña")
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(Espaciado.pequeno))
@@ -155,9 +172,10 @@ fun AccesoScreen(
 private fun VistaPreviaAccesoScreen() {
     GestorEquiposTheme {
         AccesoScreen(
-            estado = AccesoUiState(sesionComprobada = true, error = "Correo o contraseña incorrectos"),
+            estado = AccesoUiState(sesionComprobada = true, error = "Correo o contraseña incorrectos."),
             onIniciarSesion = { _, _ -> },
             onRegistrarse = { _, _, _ -> },
+            onRecuperarContrasena = {},
             onCambiarModo = {}
         )
     }
@@ -171,6 +189,7 @@ private fun VistaPreviaAccesoRegistro() {
             estado = AccesoUiState(sesionComprobada = true, modoRegistro = true),
             onIniciarSesion = { _, _ -> },
             onRegistrarse = { _, _, _ -> },
+            onRecuperarContrasena = {},
             onCambiarModo = {}
         )
     }

@@ -50,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -215,13 +216,24 @@ fun CampoDeTexto(
     } else {
         null
     }
+    var mostrarContrasena by rememberSaveable { mutableStateOf(false) }
+    val botonMostrar: (@Composable () -> Unit)? = if (esContrasena) {
+        {
+            TextButton(onClick = { mostrarContrasena = !mostrarContrasena }) {
+                Text(if (mostrarContrasena) "Ocultar" else "Mostrar")
+            }
+        }
+    } else {
+        null
+    }
     OutlinedTextField(
         value = valor,
         onValueChange = onCambiar,
         label = { Text(etiqueta) },
         leadingIcon = iconoInicial,
+        trailingIcon = botonMostrar,
         singleLine = true,
-        visualTransformation = if (esContrasena) PasswordVisualTransformation() else VisualTransformation.None,
+        visualTransformation = if (esContrasena && !mostrarContrasena) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = teclado),
         shape = MaterialTheme.shapes.small,
         modifier = Modifier.fillMaxWidth()
