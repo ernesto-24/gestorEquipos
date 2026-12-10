@@ -3,6 +3,7 @@ package com.example.gestorequipos.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.gestorequipos.datos.repositorio.AvatarRepositorio
+import com.example.gestorequipos.datos.repositorio.Resultado
 import com.example.gestorequipos.datos.repositorio.SesionRepositorio
 import com.example.gestorequipos.modelo.EntradaHistorialAvatar
 import com.example.gestorequipos.modelo.Usuario
@@ -14,7 +15,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 data class PerfilUiState(
     val usuario: Usuario? = null,
@@ -25,13 +28,19 @@ data class PerfilUiState(
     val sinConexion: Boolean = false
 )
 
+/** Diálogo para eliminar la cuenta. */
+data class EliminarCuentaUiState(
+    val eliminando: Boolean = false,
+    val error: String? = null
+)
+
 /**
  * Página personal del usuario: sus datos y el historial de sus avatares (guardado en la nube),
  * que se actualiza solo cada [intervaloActualizacion] mientras la pantalla está abierta.
  */
 class PerfilViewModel(
     avatarRepositorio: AvatarRepositorio,
-    sesionRepositorio: SesionRepositorio,
+    private val sesionRepositorio: SesionRepositorio,
     /** Cada cuánto se vuelve a consultar la nube mientras el perfil está abierto (milisegundos). */
     private val intervaloActualizacion: Long = 5_000
 ) : ViewModel() {
@@ -71,5 +80,27 @@ class PerfilViewModel(
     /** Vuelve a pedir el historial a la nube (por ejemplo, después de quedarse sin internet). */
     fun recargar() {
         recargas.value++
+    }
+
+    private val _eliminarCuenta = MutableStateFlow(EliminarCuentaUiState())
+    val eliminarCuenta: StateFlow<EliminarCuentaUiState> = _eliminarCuenta.asStateFlow()
+
+    /** Borra la cuenta de Firebase; al terminar bien la sesión ya está cerrada. */
+    fun eliminarCuenta(contrasena: String, alTerminar: () -> Unit) {
+        if (_eliminarCuenta.value.eliminando) return
+        _eliminarCuenta.value = EliminarCuentaUiState(eliminando = true)
+        viewModelScope.launch {
+            when (val resultado = sesionRepositorio.eliminarCuenta(contrasena)) {
+                is Resultado.Exito -> {
+                    _eliminarCuenta.value = EliminarCuentaUiState()
+                    alTerminar()
+                }
+                is Resultado.Error -> _eliminarCuenta.value = EliminarCuentaUiState(error = resultado.mensaje)
+            }
+        }
+    }
+
+    fun limpiarErrorEliminarCuenta() {
+        _eliminarCuenta.value = _eliminarCuenta.value.copy(error = null)
     }
 }

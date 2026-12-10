@@ -177,11 +177,18 @@ private fun NavegacionPantallas(avatarViewModel: AvatarViewModel) {
         Pantalla.PERFIL -> {
             val vm: PerfilViewModel = viewModel(factory = FabricaViewModel.general)
             val estado by vm.estado.collectAsStateWithLifecycle()
+            val eliminarCuenta by vm.eliminarCuenta.collectAsStateWithLifecycle()
             PerfilScreen(
                 estado = estado,
                 onCambiarAvatar = { pantallaActual = Pantalla.ELEGIR_AVATAR },
                 onReintentar = vm::recargar,
-                onVolver = volver
+                onVolver = volver,
+                eliminarCuenta = eliminarCuenta,
+                // Sin cuenta ya no hay sesión: se vuelve al login y, al entrar otra vez, a Mis proyectos.
+                onEliminarCuenta = { contrasena ->
+                    vm.eliminarCuenta(contrasena, alTerminar = { pantallaActual = Pantalla.MIS_PROYECTOS })
+                },
+                onLimpiarErrorEliminarCuenta = vm::limpiarErrorEliminarCuenta
             )
         }
 
