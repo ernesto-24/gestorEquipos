@@ -33,8 +33,8 @@ android {
         applicationId = "com.example.gestorequipos"
         minSdk = 28
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.0.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -62,11 +62,11 @@ android {
             if (propiedadesFirma.isNotEmpty()) {
                 signingConfig = signingConfigs.getByName("release")
             }
-            // R8 solo optimiza las bibliotecas (androidx, kotlin). El código de la app no se renombra,
-            // así Gson sigue leyendo los DTO de SQLite Cloud por el nombre de sus campos.
+            // Sin R8: optimizar solo las bibliotecas (packageScope) movía clases de Kotlin a otro
+            // paquete y la app se cerraba al abrir Room (IllegalAccessError). El APK pesa más,
+            // pero el código es el mismo que el de la versión debug.
             optimization {
-                enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+                enable = false
             }
         }
     }
