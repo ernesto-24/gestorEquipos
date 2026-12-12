@@ -1,5 +1,11 @@
 package com.example.gestorequipos.ui.pantallas
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -7,26 +13,33 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,13 +48,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.gestorequipos.datos.DatosEjemplo
 import com.example.gestorequipos.modelo.Adjunto
+import com.example.gestorequipos.modelo.AdjuntoNuevo
 import com.example.gestorequipos.modelo.Entrega
 import com.example.gestorequipos.modelo.NivelPeso
 import com.example.gestorequipos.modelo.PlantillaPesos
+import com.example.gestorequipos.modelo.ReglasAdjuntos
 import com.example.gestorequipos.modelo.Tarea
 import com.example.gestorequipos.modelo.TipoAdjunto
 import com.example.gestorequipos.modelo.Usuario
@@ -73,15 +93,39 @@ fun TareaScreen(
     onVolver: () -> Unit,
     onAsignar: (usuarioId: String) -> Unit,
     onVotar: (nivelId: String) -> Unit,
-    onEntregar: (mensaje: String, adjuntos: List<Adjunto>, alTerminar: () -> Unit) -> Unit,
+    onEntregar: (mensaje: String, alTerminar: () -> Unit) -> Unit,
     onRevisar: (entregaId: String, aprobada: Boolean) -> Unit,
-    onLimpiarError: () -> Unit
+    onLimpiarError: () -> Unit,
+    onAbrirArchivo: (Adjunto) -> Unit = {},
+    onArchivoAbierto: () -> Unit = {},
+    onAgregarArchivo: (Uri) -> Unit = {},
+    onAgregarEnlace: (texto: String) -> Boolean = { true },
+    onAgregarNota: (texto: String) -> Boolean = { true },
+    onQuitarAdjunto: (indice: Int) -> Unit = {},
+    onDescartarBorrador: () -> Unit = {},
+    onMostrarError: (mensaje: String) -> Unit = {}
 ) {
     val tarea = estado.tarea
     val miembros = estado.proyecto?.miembros.orEmpty()
     val plantilla = estado.proyecto?.plantilla
     var mostrarDialogoEntrega by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val contexto = LocalContext.current
+
+    // Abre con otra app el archivo que se acaba de descargar.
+    val paraAbrir = estado.adjuntos.paraAbrir
+    LaunchedEffect(paraAbrir) {
+        if (paraAbrir == null) return@LaunchedEffect
+        val ver = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(paraAbrir.uri, paraAbrir.tipoMime)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            contexto.startActivity(Intent.createChooser(ver, "Abrir con"))
+        } catch (_: ActivityNotFoundException) {
+            onMostrarError("No hay ninguna app para abrir este tipo de archivo")
+        }
+        onArchivoAbierto()
+    }
 
     Scaffold(
         topBar = { BarraSuperior(titulo = "Tarea", onVolver = onVolver) },
@@ -137,7 +181,13 @@ fun TareaScreen(
                 }
             }
             items(tarea.entregas, key = { it.id }) { entrega ->
-                TarjetaEntrega(entrega, onRevisar = { aprobada -> onRevisar(entrega.id, aprobada) })
+                TarjetaEntrega(
+                    entrega = entrega,
+                    descargandoId = estado.adjuntos.descargandoId,
+                    onRevisar = { aprobada -> onRevisar(entrega.id, aprobada) },
+                    onAbrirArchivo = onAbrirArchivo,
+                    onError = onMostrarError
+                )
             }
             item {
                 Button(onClick = { mostrarDialogoEntrega = true }, modifier = Modifier.fillMaxWidth()) {
@@ -151,9 +201,16 @@ fun TareaScreen(
     if (mostrarDialogoEntrega) {
         DialogoNuevaEntrega(
             error = estado.error,
-            onEnviar = { mensaje, adjuntos -> onEntregar(mensaje, adjuntos) { mostrarDialogoEntrega = false } },
+            nuevos = estado.adjuntos.nuevos,
+            leyendoArchivo = estado.adjuntos.leyendoArchivo,
+            onAgregarArchivo = onAgregarArchivo,
+            onAgregarEnlace = onAgregarEnlace,
+            onAgregarNota = onAgregarNota,
+            onQuitarAdjunto = onQuitarAdjunto,
+            onEntregar = { mensaje -> onEntregar(mensaje) { mostrarDialogoEntrega = false } },
             onCerrar = {
                 mostrarDialogoEntrega = false
+                onDescartarBorrador()
                 onLimpiarError()
             }
         )
@@ -272,7 +329,13 @@ private fun SeccionVotacion(
 }
 
 @Composable
-private fun TarjetaEntrega(entrega: Entrega, onRevisar: (aprobada: Boolean) -> Unit) {
+private fun TarjetaEntrega(
+    entrega: Entrega,
+    descargandoId: String?,
+    onRevisar: (aprobada: Boolean) -> Unit,
+    onAbrirArchivo: (Adjunto) -> Unit,
+    onError: (String) -> Unit
+) {
     Tarjeta(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(Espaciado.pantalla), verticalArrangement = Arrangement.spacedBy(Espaciado.pequeno)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -295,7 +358,12 @@ private fun TarjetaEntrega(entrega: Entrega, onRevisar: (aprobada: Boolean) -> U
                 Text(entrega.mensaje)
             }
             entrega.adjuntos.forEach { adjunto ->
-                FilaAdjunto(adjunto)
+                FilaAdjunto(
+                    adjunto = adjunto,
+                    descargando = adjunto.archivoId != null && adjunto.archivoId == descargandoId,
+                    onAbrirArchivo = { onAbrirArchivo(adjunto) },
+                    onError = onError
+                )
             }
             if (entrega.revisor != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -323,17 +391,72 @@ private fun EtiquetaEstadoEntrega(aprobada: Boolean?) {
     }
 }
 
+/**
+ * Un adjunto de una entrega: los archivos se descargan y abren al tocarlos, los enlaces se abren en
+ * el navegador y las notas se muestran tal cual.
+ */
 @Composable
-private fun FilaAdjunto(adjunto: Adjunto) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+private fun FilaAdjunto(
+    adjunto: Adjunto,
+    descargando: Boolean,
+    onAbrirArchivo: () -> Unit,
+    onError: (String) -> Unit
+) {
+    val manejadorDeEnlaces = LocalUriHandler.current
+    val icono = @Composable {
         Icon(iconoDeAdjunto(adjunto.tipo), contentDescription = textoDeTipoAdjunto(adjunto.tipo))
-        Text(adjunto.contenido, modifier = Modifier.padding(start = 8.dp))
+    }
+    when (adjunto.tipo) {
+        TipoAdjunto.ARCHIVO -> Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clickable(enabled = !descargando, onClick = onAbrirArchivo),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            icono()
+            Text(
+                adjunto.contenido,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 8.dp)
+            )
+            if (descargando) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+        }
+        TipoAdjunto.ENLACE -> Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clickable {
+                    try {
+                        manejadorDeEnlaces.openUri(adjunto.contenido)
+                    } catch (_: Exception) {
+                        // Sin navegador, openUri lanza ActivityNotFoundException o IllegalArgumentException.
+                        onError("No hay ninguna app para abrir enlaces")
+                    }
+                },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            icono()
+            Text(
+                adjunto.contenido,
+                color = MaterialTheme.colorScheme.primary,
+                textDecoration = TextDecoration.Underline,
+                modifier = Modifier.padding(start = 8.dp)
+            )
+        }
+        TipoAdjunto.NOTA -> Row(verticalAlignment = Alignment.CenterVertically) {
+            icono()
+            Text(adjunto.contenido, modifier = Modifier.padding(start = 8.dp))
+        }
     }
 }
 
 private fun iconoDeAdjunto(tipo: TipoAdjunto): ImageVector {
     return when (tipo) {
-        TipoAdjunto.PDF -> Icons.Default.Info
+        TipoAdjunto.ARCHIVO -> Icons.Default.Info
         TipoAdjunto.ENLACE -> Icons.Default.Share
         TipoAdjunto.NOTA -> Icons.Default.Edit
     }
@@ -341,7 +464,7 @@ private fun iconoDeAdjunto(tipo: TipoAdjunto): ImageVector {
 
 private fun textoDeTipoAdjunto(tipo: TipoAdjunto): String {
     return when (tipo) {
-        TipoAdjunto.PDF -> "PDF"
+        TipoAdjunto.ARCHIVO -> "Archivo"
         TipoAdjunto.ENLACE -> "Enlace"
         TipoAdjunto.NOTA -> "Nota"
     }
@@ -355,45 +478,114 @@ private fun BotonesDeRevision(onRevisar: (aprobada: Boolean) -> Unit) {
     }
 }
 
+/** Qué campo de texto muestra el diálogo de entrega para agregar un adjunto. */
+private enum class CampoAdjunto { NINGUNO, ENLACE, NOTA }
+
+/**
+ * Arma una entrega: mensaje y varios adjuntos (archivos del teléfono, enlaces y notas). Lo agregado
+ * vive en el ViewModel ([nuevos]) para no perderlo al girar la pantalla.
+ */
 @Composable
 private fun DialogoNuevaEntrega(
     error: String?,
-    onEnviar: (mensaje: String, adjuntos: List<Adjunto>) -> Unit,
+    nuevos: List<AdjuntoNuevo>,
+    leyendoArchivo: Boolean,
+    onAgregarArchivo: (Uri) -> Unit,
+    onAgregarEnlace: (String) -> Boolean,
+    onAgregarNota: (String) -> Boolean,
+    onQuitarAdjunto: (indice: Int) -> Unit,
+    onEntregar: (mensaje: String) -> Unit,
     onCerrar: () -> Unit
 ) {
-    var mensaje by remember { mutableStateOf("") }
-    var tipoElegido by remember { mutableStateOf(TipoAdjunto.PDF) }
-    var contenido by remember { mutableStateOf("") }
+    var mensaje by rememberSaveable { mutableStateOf("") }
+    var campo by rememberSaveable { mutableStateOf(CampoAdjunto.NINGUNO) }
+    var texto by rememberSaveable { mutableStateOf("") }
+    val selector = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) onAgregarArchivo(uri)
+    }
 
     DialogoSimple(
         titulo = "Nueva entrega",
         textoConfirmar = "Enviar",
         onCerrar = onCerrar,
-        onConfirmar = {
-            val adjuntos = if (contenido.isBlank()) emptyList() else listOf(Adjunto(tipoElegido, contenido.trim()))
-            onEnviar(mensaje, adjuntos)
-        },
+        onConfirmar = { onEntregar(mensaje) },
         error = error
     ) {
         CampoDeTexto("Mensaje", mensaje, onCambiar = { mensaje = it })
-        Text("Tipo de adjunto", style = MaterialTheme.typography.labelLarge)
-        SelectorTipoAdjunto(tipoElegido, onElegir = { tipoElegido = it })
-        CampoDeTexto("Contenido del adjunto", contenido, onCambiar = { contenido = it })
+        if (nuevos.isNotEmpty()) {
+            Text("Adjuntos", style = MaterialTheme.typography.labelLarge)
+            nuevos.forEachIndexed { indice, adjunto ->
+                FilaAdjuntoNuevo(adjunto, onQuitar = { onQuitarAdjunto(indice) })
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = { selector.launch(arrayOf("*/*")) },
+                enabled = !leyendoArchivo,
+                contentPadding = PaddingValues(horizontal = 12.dp)
+            ) {
+                if (leyendoArchivo) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                } else {
+                    Text("Archivo")
+                }
+            }
+            OutlinedButton(
+                onClick = { campo = if (campo == CampoAdjunto.ENLACE) CampoAdjunto.NINGUNO else CampoAdjunto.ENLACE },
+                contentPadding = PaddingValues(horizontal = 12.dp)
+            ) { Text("Enlace") }
+            OutlinedButton(
+                onClick = { campo = if (campo == CampoAdjunto.NOTA) CampoAdjunto.NINGUNO else CampoAdjunto.NOTA },
+                contentPadding = PaddingValues(horizontal = 12.dp)
+            ) { Text("Nota") }
+        }
+        if (campo != CampoAdjunto.NINGUNO) {
+            val esEnlace = campo == CampoAdjunto.ENLACE
+            CampoDeTexto(
+                etiqueta = if (esEnlace) "Enlace (por ejemplo github.com/equipo)" else "Nota",
+                valor = texto,
+                onCambiar = { texto = it },
+                teclado = if (esEnlace) KeyboardType.Uri else KeyboardType.Text
+            )
+            TextButton(onClick = {
+                val agregado = if (esEnlace) onAgregarEnlace(texto) else onAgregarNota(texto)
+                if (agregado) {
+                    texto = ""
+                    campo = CampoAdjunto.NINGUNO
+                }
+            }) { Text("Agregar") }
+        }
+        Text(
+            "Archivos de cualquier tipo, hasta 5 MB en total",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
+/** Un adjunto del borrador, con una ✕ para quitarlo. */
 @Composable
-private fun SelectorTipoAdjunto(tipoElegido: TipoAdjunto, onElegir: (TipoAdjunto) -> Unit) {
-    Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        TipoAdjunto.entries.forEach { tipo ->
-            FilterChip(
-                selected = tipo == tipoElegido,
-                onClick = { onElegir(tipo) },
-                label = { Text(textoDeTipoAdjunto(tipo)) }
-            )
+private fun FilaAdjuntoNuevo(adjunto: AdjuntoNuevo, onQuitar: () -> Unit) {
+    val (tipo, descripcion) = when (adjunto) {
+        is AdjuntoNuevo.Archivo ->
+            TipoAdjunto.ARCHIVO to "${adjunto.nombre} (${ReglasAdjuntos.formatoTamano(adjunto.tamano.toLong())})"
+        is AdjuntoNuevo.Enlace -> TipoAdjunto.ENLACE to adjunto.url
+        is AdjuntoNuevo.Nota -> TipoAdjunto.NOTA to adjunto.texto.split(Regex("\\s+")).take(6).joinToString(" ")
+            .let { if (it.length < adjunto.texto.trim().length) "$it…" else it }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(iconoDeAdjunto(tipo), contentDescription = textoDeTipoAdjunto(tipo))
+        Text(
+            descripcion,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 8.dp)
+        )
+        IconButton(onClick = onQuitar, modifier = Modifier.size(40.dp)) {
+            Icon(Icons.Default.Close, contentDescription = "Quitar")
         }
     }
 }
@@ -412,9 +604,31 @@ private fun VistaPreviaTareaScreen() {
             onVolver = {},
             onAsignar = {},
             onVotar = {},
-            onEntregar = { _, _, _ -> },
+            onEntregar = { _, _ -> },
             onRevisar = { _, _ -> },
             onLimpiarError = {}
+        )
+    }
+}
+
+@VistaPreviaClaroOscuro
+@Composable
+private fun VistaPreviaDialogoNuevaEntrega() {
+    GestorEquiposTheme {
+        DialogoNuevaEntrega(
+            error = null,
+            nuevos = listOf(
+                AdjuntoNuevo.Archivo("informe.pdf", "application/pdf", ByteArray(1_200_000)),
+                AdjuntoNuevo.Enlace("https://github.com/equipo/app-reciclaje"),
+                AdjuntoNuevo.Nota("Revisen sobre todo la parte de conclusiones, que cambió bastante.")
+            ),
+            leyendoArchivo = false,
+            onAgregarArchivo = {},
+            onAgregarEnlace = { true },
+            onAgregarNota = { true },
+            onQuitarAdjunto = {},
+            onEntregar = {},
+            onCerrar = {}
         )
     }
 }

@@ -155,7 +155,15 @@ private fun NavegacionPantallas(avatarViewModel: AvatarViewModel) {
                 onVotar = vm::votar,
                 onEntregar = vm::entregar,
                 onRevisar = vm::revisar,
-                onLimpiarError = vm::limpiarError
+                onLimpiarError = vm::limpiarError,
+                onAbrirArchivo = vm::abrirArchivo,
+                onArchivoAbierto = vm::archivoAbierto,
+                onAgregarArchivo = vm::agregarArchivo,
+                onAgregarEnlace = vm::agregarEnlace,
+                onAgregarNota = vm::agregarNota,
+                onQuitarAdjunto = vm::quitarAdjunto,
+                onDescartarBorrador = vm::descartarBorrador,
+                onMostrarError = vm::mostrarError
             )
         }
 

@@ -54,7 +54,7 @@ object DatosEjemplo {
                 mensaje = "Les dejo el diseño final y el enlace al prototipo.",
                 fecha = LocalDateTime.of(2026, 11, 12, 18, 30),
                 adjuntos = listOf(
-                    Adjunto(TipoAdjunto.PDF, "diseno_pantallas.pdf"),
+                    Adjunto(TipoAdjunto.ARCHIVO, "diseno_pantallas.pdf", archivoId = "a-ejemplo-1"),
                     Adjunto(TipoAdjunto.ENLACE, "https://figma.com/file/app-reciclaje")
                 ),
                 revisor = ana,
@@ -90,7 +90,7 @@ object DatosEjemplo {
                 mensaje = "Agregué los criterios de aceptación que faltaban.",
                 fecha = LocalDateTime.of(2026, 11, 15, 21, 15),
                 adjuntos = listOf(
-                    Adjunto(TipoAdjunto.PDF, "historias_de_usuario_v2.pdf")
+                    Adjunto(TipoAdjunto.ARCHIVO, "historias_de_usuario_v2.pdf", archivoId = "a-ejemplo-2")
                 ),
                 revisor = bruno,
                 aprobada = true

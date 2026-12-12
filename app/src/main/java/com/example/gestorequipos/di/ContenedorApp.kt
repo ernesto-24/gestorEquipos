@@ -3,6 +3,7 @@ package com.example.gestorequipos.di
 import android.app.Application
 import android.content.Context
 import com.example.gestorequipos.datos.local.AppDatabase
+import com.example.gestorequipos.datos.local.ArchivosLocales
 import com.example.gestorequipos.datos.remoto.ClienteRetrofit
 import com.example.gestorequipos.datos.remoto.ClienteSQLiteCloud
 import com.example.gestorequipos.datos.remoto.DiceBearApi
@@ -39,6 +40,7 @@ class ContenedorApp(context: Context) {
 
     val proyectoRepositorio = ProyectoRepositorio(baseDatos, ClienteSQLiteCloud.nube, sincronizador, usuariosNube)
     val tareaRepositorio = TareaRepositorio(baseDatos, ClienteSQLiteCloud.nube, sincronizador)
+    val archivosLocales = ArchivosLocales(context.applicationContext)
     val avatarRepositorio = AvatarRepositorio(
         baseDatos.avatarDao(),
         baseDatos.usuarioDao(),

@@ -32,7 +32,7 @@ fun PlantillaConNiveles.aModelo() = PlantillaPesos(
     niveles = niveles.sortedBy { it.orden }.map { it.aModelo() }
 )
 
-fun AdjuntoEntity.aModelo() = Adjunto(tipo, contenido)
+fun AdjuntoEntity.aModelo() = Adjunto(tipo, contenido, archivoId)
 
 fun EntregaCompleta.aModelo() = Entrega(
     id = entrega.id,

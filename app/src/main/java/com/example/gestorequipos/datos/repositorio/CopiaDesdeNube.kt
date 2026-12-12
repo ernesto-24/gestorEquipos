@@ -87,8 +87,9 @@ fun FotoNube.aCopiaLocal(): CopiaLocal {
         AdjuntoEntity(
             id = a.id,
             entregaId = a.entregaId,
-            tipo = TipoAdjunto.entries.firstOrNull { it.name == a.tipo } ?: TipoAdjunto.NOTA,
-            contenido = a.contenido
+            tipo = tipoDeAdjunto(a.tipo),
+            contenido = a.contenido,
+            archivoId = a.archivoId
         )
     }
 
@@ -145,3 +146,8 @@ private fun fechaHora(texto: String): LocalDateTime? = try {
 } catch (_: DateTimeParseException) {
     null
 }
+
+/** Las entregas viejas guardaban "PDF" (solo el nombre, sin archivo): hoy son ARCHIVO. Lo desconocido, NOTA. */
+private fun tipoDeAdjunto(texto: String): TipoAdjunto =
+    if (texto == "PDF") TipoAdjunto.ARCHIVO
+    else TipoAdjunto.entries.firstOrNull { it.name == texto } ?: TipoAdjunto.NOTA
