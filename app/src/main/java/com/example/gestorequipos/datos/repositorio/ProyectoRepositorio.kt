@@ -146,11 +146,20 @@ class ProyectoRepositorio(
         Resultado.Exito(Unit)
     }
 
-    /** Cierra el ciclo; la meta se cumple si tiene tareas y todas están HECHAS. */
-    suspend fun cerrarCiclo(cicloId: String): Resultado<Unit> = enLaNube {
+    /**
+     * Cierra el ciclo; la meta se cumple si tiene tareas y todas están HECHAS.
+     * Solo puede hacerlo el coordinador de ese ciclo.
+     */
+    suspend fun cerrarCiclo(cicloId: String, solicitanteId: String): Resultado<Unit> = enLaNube {
+        val ciclo = nube.consultar<FilaCoordinadorCiclo>(
+            "SELECT coordinador_id AS coordinadorId, cerrado FROM ciclos WHERE id = ?", cicloId
+        ).firstOrNull() ?: return Resultado.Error("El ciclo ya no existe")
+        if (ciclo.coordinadorId != solicitanteId) return Resultado.Error("Solo el coordinador del ciclo puede cerrarlo")
+        if (ciclo.cerrado == 1) return Resultado.Error("El ciclo ya está cerrado")
         nube.ejecutar(
             "UPDATE ciclos SET cerrado = 1, meta_cumplida = " +
-                "(SELECT COUNT(*) > 0 AND SUM(estado <> 'HECHA') = 0 FROM tareas WHERE ciclo_id = ?) WHERE id = ?",
+                "(SELECT COUNT(*) > 0 AND SUM(estado <> 'HECHA') = 0 FROM tareas WHERE ciclo_id = ?) " +
+                "WHERE id = ? AND cerrado = 0",
             cicloId, cicloId
         )
         sincronizador.sincronizar()
@@ -228,5 +237,8 @@ private data class FilaCreador(val creadorId: String)
 
 @Keep
 private data class FilaCiclo(val proyectoId: String, val creadorId: String, val cerrado: Int)
+
+@Keep
+private data class FilaCoordinadorCiclo(val coordinadorId: String, val cerrado: Int)
 
 private const val COORDINADOR_NO_MIEMBRO = "El coordinador tiene que ser miembro del proyecto"

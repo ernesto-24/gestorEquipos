@@ -86,7 +86,7 @@ fun ProyectoScreen(
     onBuscarUsuarios: (texto: String) -> Unit = {},
     onLimpiarBusqueda: () -> Unit = {},
     onQuitarMiembro: (miembroId: String, alTerminar: () -> Unit) -> Unit = { _, _ -> },
-    onCrearTarea: (titulo: String, fechaLimite: String, alTerminar: () -> Unit) -> Unit,
+    onCrearTarea: (titulo: String, fechaLimite: String, responsableId: String?, alTerminar: () -> Unit) -> Unit,
     onAbrirCiclo: (meta: String, inicio: String, fin: String, coordinadorId: String?, alTerminar: () -> Unit) -> Unit,
     onCambiarEstimacion: (Boolean) -> Unit,
     onCambiarRecompensas: (Boolean) -> Unit,
@@ -182,7 +182,11 @@ fun ProyectoScreen(
                         EstadoVacio(
                             icono = Icons.Default.CheckCircle,
                             titulo = "Este ciclo no tiene tareas",
-                            mensaje = if (cicloActual.cerrado) null else "Agrega la primera con el botón «Nueva tarea»."
+                            mensaje = when {
+                                cicloActual.cerrado -> null
+                                estado.esCoordinador -> "Agrega la primera con el botón «Nueva tarea»."
+                                else -> "Todavía no hay tareas: las crea el coordinador (${cicloActual.coordinador.nombre})."
+                            }
                         )
                     }
                 }
@@ -194,6 +198,7 @@ fun ProyectoScreen(
                 BotonesDelCiclo(
                     cicloActual = cicloActual,
                     esCreador = estado.esCreador,
+                    esCoordinador = estado.esCoordinador,
                     onNuevaTarea = { dialogo = DialogoProyecto.TAREA },
                     onCerrarCiclo = onCerrarCiclo,
                     onAbrirNuevoCiclo = { dialogo = DialogoProyecto.CICLO }
@@ -236,7 +241,8 @@ fun ProyectoScreen(
         DialogoProyecto.TAREA -> DialogoNuevaTarea(
             error = estado.error,
             ciclo = cicloActual,
-            onCrear = { titulo, fecha -> onCrearTarea(titulo, fecha, cerrarDialogo) },
+            miembros = proyecto?.miembros.orEmpty(),
+            onCrear = { titulo, fecha, responsableId -> onCrearTarea(titulo, fecha, responsableId, cerrarDialogo) },
             onCerrar = cerrarDialogo
         )
         DialogoProyecto.CICLO -> DialogoNuevoCiclo(
@@ -446,19 +452,27 @@ private fun FilaTarea(tarea: Tarea, onClick: () -> Unit) {
 private fun BotonesDelCiclo(
     cicloActual: Ciclo?,
     esCreador: Boolean,
+    esCoordinador: Boolean,
     onNuevaTarea: () -> Unit,
     onCerrarCiclo: () -> Unit,
     onAbrirNuevoCiclo: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (cicloActual != null && !cicloActual.cerrado) {
+        // Solo el coordinador del ciclo abierto crea tareas.
+        if (esCoordinador && cicloActual != null && !cicloActual.cerrado) {
             OutlinedButton(onClick = onNuevaTarea, modifier = Modifier.fillMaxWidth()) {
                 Text("Nueva tarea")
             }
         }
         if (cicloActual != null) {
             Button(onClick = onCerrarCiclo, modifier = Modifier.fillMaxWidth()) {
-                Text(if (cicloActual.cerrado) "Ver cierre del ciclo" else "Cerrar ciclo")
+                Text(
+                    when {
+                        cicloActual.cerrado -> "Ver cierre del ciclo"
+                        esCoordinador -> "Cerrar ciclo"
+                        else -> "Ver avance del ciclo"
+                    }
+                )
             }
         }
         // Solo el creador abre ciclos, y solo cuando no hay uno abierto.
@@ -552,16 +566,18 @@ private fun FilaUsuarioEncontrado(usuario: Usuario, onClick: () -> Unit) {
 private fun DialogoNuevaTarea(
     error: String?,
     ciclo: Ciclo?,
-    onCrear: (titulo: String, fechaLimite: String) -> Unit,
+    miembros: List<Usuario>,
+    onCrear: (titulo: String, fechaLimite: String, responsableId: String?) -> Unit,
     onCerrar: () -> Unit
 ) {
     var titulo by remember { mutableStateOf("") }
     var fechaLimite by remember { mutableStateOf("") }
+    var responsableElegido by remember { mutableStateOf<Usuario?>(null) }
     DialogoSimple(
         titulo = "Nueva tarea",
         textoConfirmar = "Crear",
         onCerrar = onCerrar,
-        onConfirmar = { onCrear(titulo, fechaLimite) },
+        onConfirmar = { onCrear(titulo, fechaLimite, responsableElegido?.id) },
         error = error
     ) {
         CampoDeTexto("Título", titulo, onCambiar = { titulo = it })
@@ -573,6 +589,12 @@ private fun DialogoNuevaTarea(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        Text("Responsable (opcional)", style = MaterialTheme.typography.labelLarge)
+        MenuDeMiembros(
+            textoBoton = responsableElegido?.nombre ?: "Sin responsable",
+            miembros = miembros,
+            onElegir = { responsableElegido = it }
+        )
     }
 }
 
@@ -612,12 +634,40 @@ private fun DialogoNuevoCiclo(
 private fun VistaPreviaProyectoScreen() {
     GestorEquiposTheme {
         ProyectoScreen(
-            estado = ProyectoUiState(proyecto = DatosEjemplo.proyectoReciclaje, cargando = false),
+            estado = ProyectoUiState(
+                proyecto = DatosEjemplo.proyectoReciclaje,
+                usuario = DatosEjemplo.ernesto,
+                cargando = false
+            ),
             onVolver = {},
             onAbrirTarea = {},
             onCerrarCiclo = {},
             onAgregarMiembro = { _, _ -> },
-            onCrearTarea = { _, _, _ -> },
+            onCrearTarea = { _, _, _, _ -> },
+            onAbrirCiclo = { _, _, _, _, _ -> },
+            onCambiarEstimacion = {},
+            onCambiarRecompensas = {},
+            onLimpiarError = {}
+        )
+    }
+}
+
+/** El proyecto visto por el coordinador del ciclo (bruno): ve "Nueva tarea" y "Cerrar ciclo". */
+@VistaPreviaClaroOscuro
+@Composable
+private fun VistaPreviaProyectoCoordinador() {
+    GestorEquiposTheme {
+        ProyectoScreen(
+            estado = ProyectoUiState(
+                proyecto = DatosEjemplo.proyectoReciclaje,
+                usuario = DatosEjemplo.bruno,
+                cargando = false
+            ),
+            onVolver = {},
+            onAbrirTarea = {},
+            onCerrarCiclo = {},
+            onAgregarMiembro = { _, _ -> },
+            onCrearTarea = { _, _, _, _ -> },
             onAbrirCiclo = { _, _, _, _, _ -> },
             onCambiarEstimacion = {},
             onCambiarRecompensas = {},
@@ -639,7 +689,7 @@ private fun VistaPreviaProyectoSinCiclos() {
             onAbrirTarea = {},
             onCerrarCiclo = {},
             onAgregarMiembro = { _, _ -> },
-            onCrearTarea = { _, _, _ -> },
+            onCrearTarea = { _, _, _, _ -> },
             onAbrirCiclo = { _, _, _, _, _ -> },
             onCambiarEstimacion = {},
             onCambiarRecompensas = {},

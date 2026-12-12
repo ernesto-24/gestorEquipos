@@ -93,7 +93,9 @@ fun CierreCicloScreen(
             contentPadding = PaddingValues(Espaciado.pantalla),
             verticalArrangement = Arrangement.spacedBy(Espaciado.entreElementos)
         ) {
-            item { TarjetaMetaDelCiclo(ciclo, onCerrarCiclo = { onCerrarCiclo(ciclo.id) }) }
+            item {
+                TarjetaMetaDelCiclo(ciclo, puedeCerrar = estado.puedeCerrar, onCerrarCiclo = { onCerrarCiclo(ciclo.id) })
+            }
             item { TituloSeccion("Línea de tiempo") }
             if (entregasOrdenadas.isEmpty()) {
                 item {
@@ -129,8 +131,9 @@ fun CierreCicloScreen(
     )
 }
 
+/** Meta y estado del ciclo. Solo su coordinador ([puedeCerrar]) ve "Confirmar cierre". */
 @Composable
-private fun TarjetaMetaDelCiclo(ciclo: Ciclo, onCerrarCiclo: () -> Unit) {
+private fun TarjetaMetaDelCiclo(ciclo: Ciclo, puedeCerrar: Boolean, onCerrarCiclo: () -> Unit) {
     Tarjeta(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(Espaciado.pantalla), verticalArrangement = Arrangement.spacedBy(Espaciado.pequeno)) {
             Text("Meta del ciclo", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -142,7 +145,14 @@ private fun TarjetaMetaDelCiclo(ciclo: Ciclo, onCerrarCiclo: () -> Unit) {
                         "Al cerrarlo, la meta se cumple si todas las tareas están hechas.",
                         style = MaterialTheme.typography.bodySmall
                     )
-                    OutlinedButton(onClick = onCerrarCiclo) { Text("Confirmar cierre") }
+                    if (puedeCerrar) {
+                        OutlinedButton(onClick = onCerrarCiclo) { Text("Confirmar cierre") }
+                    } else {
+                        Text(
+                            "Solo el coordinador (${ciclo.coordinador.nombre}) puede cerrar el ciclo.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
                 ciclo.metaCumplida -> Etiqueta("Meta cumplida", ColorVerde)
                 else -> Etiqueta("Meta no cumplida", ColorRojo)
@@ -242,6 +252,7 @@ private fun VistaPreviaCierreCicloScreen() {
             estado = CierreCicloUiState(
                 proyecto = DatosEjemplo.proyectoReciclaje,
                 informe = DatosEjemplo.informeReciclaje,
+                usuario = DatosEjemplo.bruno,
                 cargando = false
             ),
             onCerrarCiclo = {},

@@ -48,7 +48,7 @@ object FabricaViewModel {
     }
 
     fun cierreCiclo(proyectoId: String): ViewModelProvider.Factory = viewModelFactory {
-        initializer { CierreCicloViewModel(proyectoId, contenedor().proyectoRepositorio) }
+        initializer { CierreCicloViewModel(proyectoId, contenedor().proyectoRepositorio, contenedor().sesionRepositorio) }
     }
 
     private fun CreationExtras.contenedor(): ContenedorApp =

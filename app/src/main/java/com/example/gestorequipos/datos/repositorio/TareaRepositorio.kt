@@ -26,26 +26,56 @@ class TareaRepositorio(
     fun tarea(id: String): Flow<Tarea?> =
         sincronizador.mientrasSeObserva(db.tareaDao().observarPorId(id)).map { it?.aModelo() }
 
-    suspend fun crearTarea(cicloId: String, titulo: String, fechaLimite: LocalDate): Resultado<String> = enLaNube {
+    /**
+     * Crea una tarea en el ciclo. Solo puede hacerlo el coordinador del ciclo; si elige un
+     * responsable, la tarea nace "en progreso".
+     */
+    suspend fun crearTarea(
+        cicloId: String,
+        titulo: String,
+        fechaLimite: LocalDate,
+        responsableId: String?,
+        solicitanteId: String
+    ): Resultado<String> = enLaNube {
         if (titulo.isBlank()) return Resultado.Error("Escribe el título de la tarea")
-        val ciclo = nube.consultar<FilaRangoCiclo>("SELECT inicio, fin, cerrado FROM ciclos WHERE id = ?", cicloId)
-            .firstOrNull() ?: return Resultado.Error("El ciclo ya no existe")
+        val ciclo = nube.consultar<FilaRangoCiclo>(
+            "SELECT inicio, fin, cerrado, coordinador_id AS coordinadorId, proyecto_id AS proyectoId " +
+                "FROM ciclos WHERE id = ?",
+            cicloId
+        ).firstOrNull() ?: return Resultado.Error("El ciclo ya no existe")
+        if (ciclo.coordinadorId != solicitanteId) return Resultado.Error("Solo el coordinador del ciclo puede crear tareas")
         if (ciclo.cerrado == 1) return Resultado.Error("El ciclo ya está cerrado")
         val inicio = leerFecha(ciclo.inicio) ?: return Resultado.Error("El ciclo ya no existe")
         val fin = leerFecha(ciclo.fin) ?: return Resultado.Error("El ciclo ya no existe")
         ValidacionFechas.validarFechaLimite(fechaLimite, inicio, fin, hoy())?.let { return Resultado.Error(it) }
+        if (responsableId != null && !esMiembro(ciclo.proyectoId, responsableId)) {
+            return Resultado.Error(RESPONSABLE_NO_MIEMBRO)
+        }
         val id = UUID.randomUUID().toString()
         nube.ejecutar(
             "INSERT INTO tareas (id, ciclo_id, titulo, fecha_limite, responsable_id, estado, fue_a_tiempo) " +
-                "VALUES (?, ?, ?, ?, NULL, ?, 0)",
-            id, cicloId, titulo.trim(), fechaLimite, EstadoTarea.PENDIENTE
+                "VALUES (?, ?, ?, ?, ?, ?, 0)",
+            id, cicloId, titulo.trim(), fechaLimite, responsableId,
+            if (responsableId != null) EstadoTarea.EN_PROGRESO else EstadoTarea.PENDIENTE
         )
         sincronizador.sincronizar()
         Resultado.Exito(id)
     }
 
-    /** Asigna un responsable; si la tarea estaba pendiente pasa a "en progreso". */
-    suspend fun asignar(tareaId: String, usuarioId: String): Resultado<Unit> = enLaNube {
+    /**
+     * Asigna un responsable; si la tarea estaba pendiente pasa a "en progreso".
+     * Solo puede hacerlo el coordinador del ciclo de la tarea.
+     */
+    suspend fun asignar(tareaId: String, usuarioId: String, solicitanteId: String): Resultado<Unit> = enLaNube {
+        val fila = nube.consultar<FilaTareaYCiclo>(
+            "SELECT t.estado AS estado, c.coordinador_id AS coordinadorId, c.cerrado AS cerrado, " +
+                "c.proyecto_id AS proyectoId FROM tareas t JOIN ciclos c ON c.id = t.ciclo_id WHERE t.id = ?",
+            tareaId
+        ).firstOrNull() ?: return Resultado.Error("La tarea ya no existe")
+        if (fila.coordinadorId != solicitanteId) return Resultado.Error("Solo el coordinador del ciclo puede asignar tareas")
+        if (fila.cerrado == 1) return Resultado.Error("El ciclo ya está cerrado")
+        if (fila.estado == EstadoTarea.HECHA.name) return Resultado.Error("La tarea ya está hecha")
+        if (!esMiembro(fila.proyectoId, usuarioId)) return Resultado.Error(RESPONSABLE_NO_MIEMBRO)
         nube.ejecutar(
             "UPDATE tareas SET responsable_id = ?, " +
                 "estado = CASE WHEN estado = 'PENDIENTE' THEN 'EN_PROGRESO' ELSE estado END WHERE id = ?",
@@ -116,6 +146,11 @@ class TareaRepositorio(
         Resultado.Exito(Unit)
     }
 
+    private suspend fun esMiembro(proyectoId: String, usuarioId: String): Boolean =
+        (nube.consultar<ConteoMiembros>(
+            "SELECT COUNT(*) AS n FROM miembros WHERE proyecto_id = ? AND usuario_id = ?", proyectoId, usuarioId
+        ).firstOrNull()?.n ?: 0) > 0
+
     private fun leerFecha(texto: String): LocalDate? = try {
         LocalDate.parse(texto)
     } catch (_: DateTimeParseException) {
@@ -126,9 +161,23 @@ class TareaRepositorio(
 @Keep
 private data class FilaFechaLimite(val fechaLimite: String)
 
-/** Fechas ISO del ciclo, tal como vienen de la nube. */
+/** Fechas ISO del ciclo, tal como vienen de la nube, con su coordinador y su proyecto. */
 @Keep
-private data class FilaRangoCiclo(val inicio: String, val fin: String, val cerrado: Int)
+private data class FilaRangoCiclo(
+    val inicio: String,
+    val fin: String,
+    val cerrado: Int,
+    val coordinadorId: String,
+    val proyectoId: String
+)
+
+@Keep
+private data class FilaTareaYCiclo(val estado: String, val coordinadorId: String, val cerrado: Int, val proyectoId: String)
 
 @Keep
 private data class FilaEntrega(val tareaId: String, val autorId: String)
+
+@Keep
+private data class ConteoMiembros(val n: Int)
+
+private const val RESPONSABLE_NO_MIEMBRO = "El responsable tiene que ser miembro del proyecto"
