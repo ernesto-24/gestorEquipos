@@ -4,15 +4,19 @@ import androidx.annotation.Keep
 import com.example.gestorequipos.datos.local.AppDatabase
 import com.example.gestorequipos.datos.remoto.BaseDatosNube
 import com.example.gestorequipos.datos.remoto.Sentencia
-import com.example.gestorequipos.modelo.Adjunto
+import com.example.gestorequipos.modelo.AdjuntoNuevo
+import com.example.gestorequipos.modelo.ArchivoDescargado
 import com.example.gestorequipos.modelo.EstadoTarea
+import com.example.gestorequipos.modelo.ReglasAdjuntos
 import com.example.gestorequipos.modelo.Tarea
+import com.example.gestorequipos.modelo.TipoAdjunto
 import com.example.gestorequipos.modelo.ValidacionFechas
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeParseException
+import java.util.Base64
 import java.util.UUID
 
 /** Tareas, votos y entregas en la nube (SQLite Cloud). Se leen de Room, como en [ProyectoRepositorio]. */
@@ -101,10 +105,23 @@ class TareaRepositorio(
         tareaId: String,
         autorId: String,
         mensaje: String,
-        adjuntos: List<Adjunto>,
+        adjuntos: List<AdjuntoNuevo>,
         ahora: LocalDateTime = LocalDateTime.now()
     ): Resultado<String> = enLaNube {
         if (mensaje.isBlank() && adjuntos.isEmpty()) return Resultado.Error("Escribe un mensaje o agrega un adjunto")
+        // Se revalida aquí: el borrador pudo armarse con reglas viejas o saltarse la pantalla.
+        val revisados = mutableListOf<AdjuntoNuevo>()
+        for (adjunto in adjuntos) {
+            when (adjunto) {
+                is AdjuntoNuevo.Archivo -> ReglasAdjuntos.validarArchivo(adjunto.tamano.toLong(), revisados)
+                    ?.let { return Resultado.Error(it) }
+                is AdjuntoNuevo.Enlace -> if (ReglasAdjuntos.normalizarEnlace(adjunto.url) == null) {
+                    return Resultado.Error("El enlace «${adjunto.url}» no es válido")
+                }
+                is AdjuntoNuevo.Nota -> Unit
+            }
+            revisados += adjunto
+        }
         val fechaLimite = nube.consultar<FilaFechaLimite>("SELECT fecha_limite AS fechaLimite FROM tareas WHERE id = ?", tareaId)
             .firstOrNull()?.let { leerFecha(it.fechaLimite) }
             ?: return Resultado.Error("La tarea ya no existe")
@@ -114,12 +131,7 @@ class TareaRepositorio(
                 "INSERT INTO entregas (id, tarea_id, autor_id, mensaje, fecha, revisor_id, aprobada) VALUES (?, ?, ?, ?, ?, NULL, NULL)",
                 id, tareaId, autorId, mensaje.trim(), ahora.withNano(0)
             ),
-            *adjuntos.map { adjunto ->
-                Sentencia(
-                    "INSERT INTO adjuntos (id, entrega_id, tipo, contenido, archivo_id) VALUES (?, ?, ?, ?, NULL)",
-                    UUID.randomUUID().toString(), id, adjunto.tipo, adjunto.contenido
-                )
-            }.toTypedArray(),
+            *sentenciasDeAdjuntos(id, adjuntos) { UUID.randomUUID().toString() }.toTypedArray(),
             Sentencia(
                 "UPDATE tareas SET estado = ?, fue_a_tiempo = ? WHERE id = ?",
                 EstadoTarea.EN_REVISION, !ahora.toLocalDate().isAfter(fechaLimite), tareaId
@@ -127,6 +139,19 @@ class TareaRepositorio(
         )
         sincronizador.sincronizar()
         Resultado.Exito(id)
+    }
+
+    /** Baja de la nube el contenido de un archivo adjunto (solo cuando alguien lo toca). */
+    suspend fun descargarArchivo(archivoId: String): Resultado<ArchivoDescargado> = enLaNube {
+        val fila = nube.consultar<FilaArchivo>(
+            "SELECT nombre, tipo_mime AS tipoMime, datos FROM archivos WHERE id = ?", archivoId
+        ).firstOrNull() ?: return Resultado.Error("El archivo ya no está disponible")
+        val bytes = try {
+            Base64.getDecoder().decode(fila.datos)
+        } catch (_: IllegalArgumentException) {
+            return Resultado.Error("El archivo ya no está disponible")
+        }
+        Resultado.Exito(ArchivoDescargado(fila.nombre, fila.tipoMime, bytes))
     }
 
     /** Aprueba o rechaza una entrega. Nadie puede revisar su propia entrega. */
@@ -156,7 +181,46 @@ class TareaRepositorio(
     } catch (_: DateTimeParseException) {
         null
     }
+
+    companion object {
+        /**
+         * Los INSERT de los adjuntos de una entrega: por cada archivo, su fila en `archivos` (en Base64)
+         * y su adjunto ARCHIVO; los enlaces van normalizados y las notas tal cual, sin archivo.
+         */
+        fun sentenciasDeAdjuntos(
+            entregaId: String,
+            adjuntos: List<AdjuntoNuevo>,
+            nuevoId: () -> String
+        ): List<Sentencia> = adjuntos.flatMap { adjunto ->
+            val insertarAdjunto = "INSERT INTO adjuntos (id, entrega_id, tipo, contenido, archivo_id) VALUES (?, ?, ?, ?, ?)"
+            when (adjunto) {
+                is AdjuntoNuevo.Archivo -> {
+                    val archivoId = nuevoId()
+                    listOf(
+                        Sentencia(
+                            "INSERT INTO archivos (id, nombre, tipo_mime, tamano, datos) VALUES (?, ?, ?, ?, ?)",
+                            archivoId, adjunto.nombre, adjunto.tipoMime, adjunto.tamano,
+                            Base64.getEncoder().encodeToString(adjunto.bytes)
+                        ),
+                        Sentencia(insertarAdjunto, nuevoId(), entregaId, TipoAdjunto.ARCHIVO, adjunto.nombre, archivoId)
+                    )
+                }
+                is AdjuntoNuevo.Enlace -> listOf(
+                    Sentencia(
+                        insertarAdjunto, nuevoId(), entregaId, TipoAdjunto.ENLACE,
+                        ReglasAdjuntos.normalizarEnlace(adjunto.url) ?: adjunto.url.trim(), null
+                    )
+                )
+                is AdjuntoNuevo.Nota -> listOf(
+                    Sentencia(insertarAdjunto, nuevoId(), entregaId, TipoAdjunto.NOTA, adjunto.texto.trim(), null)
+                )
+            }
+        }
+    }
 }
+
+@Keep
+private data class FilaArchivo(val nombre: String, val tipoMime: String, val datos: String)
 
 @Keep
 private data class FilaFechaLimite(val fechaLimite: String)

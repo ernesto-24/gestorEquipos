@@ -55,12 +55,29 @@ data class PlantillaPesos(
     val niveles: List<NivelPeso>
 )
 
-enum class TipoAdjunto { PDF, ENLACE, NOTA }
+/** ARCHIVO: contenido = nombre del archivo; ENLACE: contenido = URL; NOTA: contenido = texto. */
+enum class TipoAdjunto { ARCHIVO, ENLACE, NOTA }
 
+/** Un adjunto ya guardado. [archivoId] apunta a la tabla `archivos` de la nube (solo para ARCHIVO). */
 data class Adjunto(
     val tipo: TipoAdjunto,
-    val contenido: String
+    val contenido: String,
+    val archivoId: String? = null
 )
+
+/** Adjuntos del borrador de una entrega: todavía no se subieron a la nube. */
+sealed interface AdjuntoNuevo {
+    data class Nota(val texto: String) : AdjuntoNuevo
+    data class Enlace(val url: String) : AdjuntoNuevo
+
+    /** No es data class a propósito: comparar ByteArray por contenido no tiene sentido aquí. */
+    class Archivo(val nombre: String, val tipoMime: String, val bytes: ByteArray) : AdjuntoNuevo {
+        val tamano: Int get() = bytes.size
+    }
+}
+
+/** Un archivo bajado de la nube, listo para guardarlo en la caché y abrirlo. */
+class ArchivoDescargado(val nombre: String, val tipoMime: String, val bytes: ByteArray)
 
 data class Entrega(
     val id: String,

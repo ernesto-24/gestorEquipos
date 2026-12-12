@@ -1,6 +1,8 @@
 package com.example.gestorequipos
 
+import com.example.gestorequipos.datos.remoto.AdjuntoRemoto
 import com.example.gestorequipos.datos.remoto.CicloRemoto
+import com.example.gestorequipos.datos.remoto.EntregaRemota
 import com.example.gestorequipos.datos.remoto.FotoNube
 import com.example.gestorequipos.datos.remoto.MiembroRemoto
 import com.example.gestorequipos.datos.remoto.NivelRemoto
@@ -11,6 +13,7 @@ import com.example.gestorequipos.datos.remoto.UsuarioRemoto
 import com.example.gestorequipos.datos.remoto.VotoRemoto
 import com.example.gestorequipos.datos.repositorio.aCopiaLocal
 import com.example.gestorequipos.datos.repositorio.pesoVotado
+import com.example.gestorequipos.modelo.TipoAdjunto
 import com.google.gson.Gson
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -76,6 +79,30 @@ class CopiaDesdeNubeTest {
             "entregas":[],"adjuntos":[]}"""
         val foto = Gson().fromJson(json, FotoNube::class.java)
         assertEquals(fotoVacia().copy(proyectos = listOf(ProyectoRemoto("p1", "P", "u1", null, 0))), foto)
+    }
+
+    @Test
+    fun losAdjuntosConservanSuArchivoYElTipoViejoPdfEsArchivo() {
+        val foto = fotoVacia().copy(
+            proyectos = listOf(ProyectoRemoto("p1", "Proyecto", "u1", null, 0)),
+            miembros = listOf(MiembroRemoto("p1", "u1")),
+            usuarios = listOf(UsuarioRemoto("u1", "Ana", "ana@ejemplo.com", "GRATIS", "BOTTTS")),
+            ciclos = listOf(CicloRemoto("c1", "p1", "Meta", "2026-12-12", "2026-12-20", "u1", 0, 0)),
+            tareas = listOf(TareaRemota("t1", "c1", "Tarea", "2026-12-15", "u1", "EN_REVISION", 1)),
+            entregas = listOf(EntregaRemota("e1", "t1", "u1", "Listo", "2026-12-14T10:00:00", null, null)),
+            adjuntos = listOf(
+                AdjuntoRemoto("a1", "e1", "ARCHIVO", "informe.pdf", "f1"),
+                AdjuntoRemoto("a2", "e1", "PDF", "viejo.pdf", null),
+                AdjuntoRemoto("a3", "e1", "RARO", "algo", null)
+            )
+        )
+        val adjuntos = foto.aCopiaLocal().adjuntos.associateBy { it.id }
+
+        assertEquals(TipoAdjunto.ARCHIVO, adjuntos.getValue("a1").tipo)
+        assertEquals("f1", adjuntos.getValue("a1").archivoId)
+        assertEquals(TipoAdjunto.ARCHIVO, adjuntos.getValue("a2").tipo)
+        assertNull(adjuntos.getValue("a2").archivoId)
+        assertEquals(TipoAdjunto.NOTA, adjuntos.getValue("a3").tipo)
     }
 
     private fun fotoVacia() = FotoNube(

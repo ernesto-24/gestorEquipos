@@ -42,7 +42,8 @@ object FabricaViewModel {
                 proyectoId,
                 contenedor.tareaRepositorio,
                 contenedor.proyectoRepositorio,
-                contenedor.sesionRepositorio
+                contenedor.sesionRepositorio,
+                contenedor.archivosLocales
             )
         }
     }

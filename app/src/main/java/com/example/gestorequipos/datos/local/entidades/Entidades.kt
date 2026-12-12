@@ -204,7 +204,9 @@ data class AdjuntoEntity(
     @PrimaryKey val id: String,
     val entregaId: String,
     val tipo: TipoAdjunto,
-    val contenido: String
+    val contenido: String,
+    /** Id en la tabla `archivos` de la nube (solo adjuntos ARCHIVO subidos). */
+    val archivoId: String?
 )
 
 /**
