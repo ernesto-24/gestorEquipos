@@ -7,6 +7,7 @@ import com.example.gestorequipos.datos.remoto.Sentencia
 import com.example.gestorequipos.modelo.Adjunto
 import com.example.gestorequipos.modelo.EstadoTarea
 import com.example.gestorequipos.modelo.Tarea
+import com.example.gestorequipos.modelo.ValidacionFechas
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
@@ -18,7 +19,8 @@ import java.util.UUID
 class TareaRepositorio(
     private val db: AppDatabase,
     private val nube: BaseDatosNube,
-    private val sincronizador: SincronizadorNube
+    private val sincronizador: SincronizadorNube,
+    private val hoy: () -> LocalDate = LocalDate::now
 ) {
 
     fun tarea(id: String): Flow<Tarea?> =
@@ -26,6 +28,12 @@ class TareaRepositorio(
 
     suspend fun crearTarea(cicloId: String, titulo: String, fechaLimite: LocalDate): Resultado<String> = enLaNube {
         if (titulo.isBlank()) return Resultado.Error("Escribe el título de la tarea")
+        val ciclo = nube.consultar<FilaRangoCiclo>("SELECT inicio, fin, cerrado FROM ciclos WHERE id = ?", cicloId)
+            .firstOrNull() ?: return Resultado.Error("El ciclo ya no existe")
+        if (ciclo.cerrado == 1) return Resultado.Error("El ciclo ya está cerrado")
+        val inicio = leerFecha(ciclo.inicio) ?: return Resultado.Error("El ciclo ya no existe")
+        val fin = leerFecha(ciclo.fin) ?: return Resultado.Error("El ciclo ya no existe")
+        ValidacionFechas.validarFechaLimite(fechaLimite, inicio, fin, hoy())?.let { return Resultado.Error(it) }
         val id = UUID.randomUUID().toString()
         nube.ejecutar(
             "INSERT INTO tareas (id, ciclo_id, titulo, fecha_limite, responsable_id, estado, fue_a_tiempo) " +
@@ -117,6 +125,10 @@ class TareaRepositorio(
 
 @Keep
 private data class FilaFechaLimite(val fechaLimite: String)
+
+/** Fechas ISO del ciclo, tal como vienen de la nube. */
+@Keep
+private data class FilaRangoCiclo(val inicio: String, val fin: String, val cerrado: Int)
 
 @Keep
 private data class FilaEntrega(val tareaId: String, val autorId: String)

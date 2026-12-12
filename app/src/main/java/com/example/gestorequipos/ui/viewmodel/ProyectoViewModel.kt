@@ -10,6 +10,7 @@ import com.example.gestorequipos.modelo.Ciclo
 import com.example.gestorequipos.modelo.PlantillaPesos
 import com.example.gestorequipos.modelo.Proyecto
 import com.example.gestorequipos.modelo.Usuario
+import com.example.gestorequipos.modelo.ValidacionFechas
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -22,9 +23,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.time.format.DateTimeParseException
-import java.time.format.ResolverStyle
 
 data class ProyectoUiState(
     val proyecto: Proyecto? = null,
@@ -130,27 +128,39 @@ class ProyectoViewModel(
         ejecutar(alTerminar) { tareaRepositorio.crearTarea(ciclo.id, titulo, fecha) }
     }
 
+    /** Solo el creador: abre un ciclo nuevo. */
     fun abrirCiclo(meta: String, inicio: String, fin: String, coordinadorId: String?, alTerminar: () -> Unit) {
+        val usuario = estado.value.usuario ?: return
         val fechaInicio = leerFecha(inicio) ?: return mostrarError("La fecha de inicio debe tener el formato dd/mm/aaaa")
         val fechaFin = leerFecha(fin) ?: return mostrarError("La fecha de fin debe tener el formato dd/mm/aaaa")
         if (coordinadorId == null) return mostrarError("Elige un coordinador")
-        ejecutar(alTerminar) { proyectoRepositorio.abrirCiclo(proyectoId, meta, fechaInicio, fechaFin, coordinadorId) }
+        ejecutar(alTerminar) { proyectoRepositorio.abrirCiclo(proyectoId, meta, fechaInicio, fechaFin, coordinadorId, usuario.id) }
+    }
+
+    /** Solo el creador: cambia al coordinador del ciclo abierto. */
+    fun cambiarCoordinador(coordinadorId: String) {
+        val usuario = estado.value.usuario ?: return
+        val ciclo = estado.value.cicloActual ?: return
+        if (ciclo.coordinador.id == coordinadorId) return
+        ejecutar(alTerminar = {}) { proyectoRepositorio.cambiarCoordinador(ciclo.id, coordinadorId, usuario.id) }
     }
 
     /** Activar la estimación usa la primera plantilla de pesos disponible. */
     fun cambiarEstimacion(activa: Boolean) {
         val proyecto = estado.value.proyecto ?: return
+        val usuario = estado.value.usuario ?: return
         val plantillaId = if (activa) {
             estado.value.plantillas.firstOrNull()?.id ?: return mostrarError("No hay plantillas de pesos")
         } else {
             null
         }
-        ejecutar(alTerminar = {}) { proyectoRepositorio.configurar(proyectoId, plantillaId, proyecto.recompensasActivas) }
+        ejecutar(alTerminar = {}) { proyectoRepositorio.configurar(proyectoId, plantillaId, proyecto.recompensasActivas, usuario.id) }
     }
 
     fun cambiarRecompensas(activas: Boolean) {
         val proyecto = estado.value.proyecto ?: return
-        ejecutar(alTerminar = {}) { proyectoRepositorio.configurar(proyectoId, proyecto.plantilla?.id, activas) }
+        val usuario = estado.value.usuario ?: return
+        ejecutar(alTerminar = {}) { proyectoRepositorio.configurar(proyectoId, proyecto.plantilla?.id, activas, usuario.id) }
     }
 
     /** Solo el creador: borra el proyecto con todo su contenido. */
@@ -183,13 +193,7 @@ class ProyectoViewModel(
     }
 
     companion object {
-        private val formatoEntrada = DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(ResolverStyle.STRICT)
-
-        /** Convierte "dd/mm/aaaa" en fecha; devuelve null si el texto no es una fecha válida. */
-        fun leerFecha(texto: String): LocalDate? = try {
-            LocalDate.parse(texto.trim(), formatoEntrada)
-        } catch (_: DateTimeParseException) {
-            null
-        }
+        /** Convierte "dd/mm/aaaa" (o "d/m/aaaa") en fecha; null si no es una fecha válida. Ver [ValidacionFechas]. */
+        fun leerFecha(texto: String): LocalDate? = ValidacionFechas.leerFecha(texto)
     }
 }
