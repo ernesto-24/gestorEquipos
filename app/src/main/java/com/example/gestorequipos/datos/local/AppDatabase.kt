@@ -7,10 +7,9 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
 import com.example.gestorequipos.datos.local.dao.AvatarDao
-import com.example.gestorequipos.datos.local.dao.CicloDao
-import com.example.gestorequipos.datos.local.dao.EntregaDao
 import com.example.gestorequipos.datos.local.dao.PlantillaDao
 import com.example.gestorequipos.datos.local.dao.ProyectoDao
+import com.example.gestorequipos.datos.local.dao.SincronizacionDao
 import com.example.gestorequipos.datos.local.dao.TareaDao
 import com.example.gestorequipos.datos.local.dao.UsuarioDao
 import com.example.gestorequipos.datos.local.entidades.AdjuntoEntity
@@ -47,7 +46,7 @@ class Convertidores {
         AdjuntoEntity::class,
         AvatarEntity::class
     ],
-    version = 5,
+    version = 7,
     exportSchema = false
 )
 @TypeConverters(Convertidores::class)
@@ -56,10 +55,9 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun usuarioDao(): UsuarioDao
     abstract fun plantillaDao(): PlantillaDao
     abstract fun proyectoDao(): ProyectoDao
-    abstract fun cicloDao(): CicloDao
     abstract fun tareaDao(): TareaDao
-    abstract fun entregaDao(): EntregaDao
     abstract fun avatarDao(): AvatarDao
+    abstract fun sincronizacionDao(): SincronizacionDao
 
     companion object {
         private const val NOMBRE = "gestor_equipos.db"
@@ -72,9 +70,10 @@ abstract class AppDatabase : RoomDatabase() {
                 instancia ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, NOMBRE)
                     // Versión 2 agrega la tabla "avatares"; la 3 tuvo "historial_avatares", que en la 4
                     // pasó a la nube (SQLite Cloud). La 5 quita las contraseñas de "usuarios" (ahora las
-                    // maneja Firebase Authentication). No escribimos una migración: si la BD es de
-                    // una versión anterior, Room la borra y la crea de nuevo. No se pierde nada importante
-                    // porque al quedar vacía CargadorDatosIniciales vuelve a copiar DatosEjemplo solo.
+                    // maneja Firebase Authentication). La 6 usa el uid de Firebase como id del usuario
+                    // y deja de cargar los datos de ejemplo. Desde la 7 Room es solo una copia de la nube
+                    // (SQLite Cloud). No escribimos una migración: si la BD es de una versión anterior,
+                    // Room la borra y la crea de nuevo, y se vuelve a llenar desde la nube.
                     .fallbackToDestructiveMigration(true)
                     .build()
                     .also { instancia = it }

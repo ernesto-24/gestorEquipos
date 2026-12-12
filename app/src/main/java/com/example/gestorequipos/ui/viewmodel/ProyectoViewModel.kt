@@ -4,10 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.gestorequipos.datos.repositorio.ProyectoRepositorio
 import com.example.gestorequipos.datos.repositorio.Resultado
+import com.example.gestorequipos.datos.repositorio.SesionRepositorio
 import com.example.gestorequipos.datos.repositorio.TareaRepositorio
 import com.example.gestorequipos.modelo.Ciclo
 import com.example.gestorequipos.modelo.PlantillaPesos
 import com.example.gestorequipos.modelo.Proyecto
+import com.example.gestorequipos.modelo.Usuario
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -22,17 +24,23 @@ import java.time.format.ResolverStyle
 data class ProyectoUiState(
     val proyecto: Proyecto? = null,
     val plantillas: List<PlantillaPesos> = emptyList(),
+    /** Usuario con la sesión abierta. */
+    val usuario: Usuario? = null,
     val cargando: Boolean = true,
     val error: String? = null
 ) {
     /** El último ciclo del proyecto, o null si todavía no se abrió ninguno. */
     val cicloActual: Ciclo? get() = proyecto?.ciclos?.lastOrNull()
+
+    /** true si el usuario creó el proyecto. */
+    val esCreador: Boolean get() = proyecto != null && proyecto.creador.id == usuario?.id
 }
 
 class ProyectoViewModel(
     private val proyectoId: String,
     private val proyectoRepositorio: ProyectoRepositorio,
-    private val tareaRepositorio: TareaRepositorio
+    private val tareaRepositorio: TareaRepositorio,
+    sesionRepositorio: SesionRepositorio
 ) : ViewModel() {
 
     private val error = MutableStateFlow<String?>(null)
@@ -40,9 +48,10 @@ class ProyectoViewModel(
     val estado: StateFlow<ProyectoUiState> = combine(
         proyectoRepositorio.proyecto(proyectoId),
         proyectoRepositorio.plantillas(),
+        sesionRepositorio.usuarioActual,
         error
-    ) { proyecto, plantillas, error ->
-        ProyectoUiState(proyecto, plantillas, cargando = false, error = error)
+    ) { proyecto, plantillas, usuario, error ->
+        ProyectoUiState(proyecto, plantillas, usuario, cargando = false, error = error)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProyectoUiState())
 
     fun agregarMiembro(correo: String, alTerminar: () -> Unit) = ejecutar(alTerminar) {
@@ -70,12 +79,24 @@ class ProyectoViewModel(
         } else {
             null
         }
-        viewModelScope.launch { proyectoRepositorio.configurar(proyectoId, plantillaId, proyecto.recompensasActivas) }
+        ejecutar(alTerminar = {}) { proyectoRepositorio.configurar(proyectoId, plantillaId, proyecto.recompensasActivas) }
     }
 
     fun cambiarRecompensas(activas: Boolean) {
         val proyecto = estado.value.proyecto ?: return
-        viewModelScope.launch { proyectoRepositorio.configurar(proyectoId, proyecto.plantilla?.id, activas) }
+        ejecutar(alTerminar = {}) { proyectoRepositorio.configurar(proyectoId, proyecto.plantilla?.id, activas) }
+    }
+
+    /** Solo el creador: borra el proyecto con todo su contenido. */
+    fun borrarProyecto(alTerminar: () -> Unit) {
+        val usuario = estado.value.usuario ?: return
+        ejecutar(alTerminar) { proyectoRepositorio.borrarProyecto(proyectoId, usuario.id) }
+    }
+
+    /** Cualquier miembro menos el creador: deja el proyecto. */
+    fun salirDelProyecto(alTerminar: () -> Unit) {
+        val usuario = estado.value.usuario ?: return
+        ejecutar(alTerminar) { proyectoRepositorio.salirDelProyecto(proyectoId, usuario.id) }
     }
 
     fun limpiarError() {

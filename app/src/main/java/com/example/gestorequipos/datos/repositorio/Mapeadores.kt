@@ -8,13 +8,16 @@ import com.example.gestorequipos.datos.local.entidades.PlantillaConNiveles
 import com.example.gestorequipos.datos.local.entidades.ProyectoCompleto
 import com.example.gestorequipos.datos.local.entidades.TareaCompleta
 import com.example.gestorequipos.datos.local.entidades.UsuarioEntity
+import com.example.gestorequipos.datos.remoto.UsuarioRemoto
 import com.example.gestorequipos.modelo.Adjunto
 import com.example.gestorequipos.modelo.Ciclo
 import com.example.gestorequipos.modelo.Entrega
+import com.example.gestorequipos.modelo.EstiloAvatar
 import com.example.gestorequipos.modelo.NivelPeso
 import com.example.gestorequipos.modelo.PlantillaPesos
 import com.example.gestorequipos.modelo.Proyecto
 import com.example.gestorequipos.modelo.Tarea
+import com.example.gestorequipos.modelo.TipoPlan
 import com.example.gestorequipos.modelo.Usuario
 
 // Conversión de las entidades de Room al modelo de dominio que usan las pantallas.
@@ -72,4 +75,13 @@ fun ProyectoCompleto.aModelo() = Proyecto(
     plantilla = plantilla?.aModelo(),
     recompensasActivas = proyecto.recompensasActivas,
     ciclos = ciclos.map { it.aModelo() }.sortedBy { it.inicio }
+)
+
+/** Un usuario de la nube como fila de Room. Si trae un plan o estilo que esta versión no conoce, usa el de siempre. */
+fun UsuarioRemoto.aEntidad() = UsuarioEntity(
+    id = id,
+    nombre = nombre,
+    correo = correo,
+    plan = TipoPlan.entries.firstOrNull { it.name == plan } ?: TipoPlan.GRATIS,
+    estiloAvatar = EstiloAvatar.entries.firstOrNull { it.name == estiloAvatar } ?: EstiloAvatar.ADVENTURER
 )

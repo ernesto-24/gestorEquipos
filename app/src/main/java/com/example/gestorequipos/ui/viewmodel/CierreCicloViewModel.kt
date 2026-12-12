@@ -3,6 +3,7 @@ package com.example.gestorequipos.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.gestorequipos.datos.repositorio.ProyectoRepositorio
+import com.example.gestorequipos.datos.repositorio.Resultado
 import com.example.gestorequipos.modelo.InformeContribucion
 import com.example.gestorequipos.modelo.Proyecto
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,11 +37,8 @@ class CierreCicloViewModel(
 
     fun cerrarCiclo(cicloId: String) {
         viewModelScope.launch {
-            try {
-                proyectoRepositorio.cerrarCiclo(cicloId)
-            } catch (e: Exception) {
-                error.value = "No se pudo cerrar el ciclo"
-            }
+            val resultado = proyectoRepositorio.cerrarCiclo(cicloId)
+            if (resultado is Resultado.Error) error.value = resultado.mensaje
         }
     }
 

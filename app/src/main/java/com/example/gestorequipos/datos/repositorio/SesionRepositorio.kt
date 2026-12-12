@@ -2,6 +2,8 @@ package com.example.gestorequipos.datos.repositorio
 
 import com.example.gestorequipos.datos.local.dao.UsuarioDao
 import com.example.gestorequipos.datos.local.entidades.UsuarioEntity
+import com.example.gestorequipos.datos.remoto.UsuariosNube
+import com.example.gestorequipos.datos.remoto.nullSiFallaLaRed
 import com.example.gestorequipos.modelo.EstiloAvatar
 import com.example.gestorequipos.modelo.TipoPlan
 import com.example.gestorequipos.modelo.Usuario
@@ -20,26 +22,39 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Inicio de sesión con Firebase Authentication. Es la única clase que conoce a [FirebaseAuth]:
  * el ViewModel y las pantallas solo reciben un [Usuario] y un [Resultado].
  *
- * Firebase guarda los usuarios y sus contraseñas, y recuerda la sesión en el teléfono.
- * Room guarda el resto de datos del usuario (nombre, plan, avatar); se enlazan por el correo,
- * así los usuarios de prueba siguen viendo sus proyectos al entrar con su cuenta de Firebase.
+ * Firebase guarda las cuentas y sus contraseñas, y recuerda la sesión en el teléfono.
+ * El resto de datos del usuario (nombre, plan, avatar) está en la nube ([UsuariosNube]) con el
+ * uid de Firebase como id, y Room guarda una copia para verlos sin internet.
  */
 class SesionRepositorio(
     private val usuarioDao: UsuarioDao,
-    private val auth: FirebaseAuth
+    private val auth: FirebaseAuth,
+    private val usuariosNube: UsuariosNube
 ) {
+
+    // Una sola escritura del usuario en la nube a la vez: al crear la cuenta, Firebase avisa del
+    // inicio de sesión mientras todavía se está guardando el nombre.
+    private val candadoNube = Mutex()
+
+    /** Uids ya anotados en la nube desde que se abrió la app (para no repetirlo en cada pantalla). */
+    private val anotados = ConcurrentHashMap.newKeySet<String>()
+
+    /** Uid del usuario con la sesión abierta, o null. */
+    val idUsuarioActual: String? get() = auth.currentUser?.uid
 
     /** Cuenta de Firebase con la sesión abierta. */
     private data class Cuenta(val uid: String, val correo: String, val nombre: String?)
@@ -61,10 +76,12 @@ class SesionRepositorio(
             if (cuenta == null) {
                 flowOf(null)
             } else {
-                flow {
-                    // Si entró desde otro teléfono, o Room se borró, se crea su usuario local.
+                channelFlow {
+                    // Primero un usuario local, para mostrar algo aunque no haya internet;
+                    // después se trae de la nube su nombre, plan y avatar.
                     asegurarUsuarioLocal(cuenta.uid, cuenta.correo, cuenta.nombre)
-                    emitAll(usuarioDao.observarPorCorreo(cuenta.correo).map { it?.aModelo() })
+                    if (cuenta.uid !in anotados) launch { anotarEnNube(cuenta) }
+                    usuarioDao.observarPorId(cuenta.uid).collect { send(it?.aModelo()) }
                 }
             }
         }
@@ -81,10 +98,18 @@ class SesionRepositorio(
         validar(correoLimpio, contrasena)?.let { return Resultado.Error(it) }
         return llamar {
             val cuenta = auth.createUserWithEmailAndPassword(correoLimpio, contrasena).await().user
-            // El nombre se guarda también en Firebase, para tenerlo al entrar desde otro teléfono.
+            // El nombre se guarda también en Firebase, por si la nube no responde ahora.
             cuenta?.updateProfile(UserProfileChangeRequest.Builder().setDisplayName(nombre.trim()).build())?.await()
-            asegurarUsuarioLocal(cuenta?.uid ?: return@llamar, correoLimpio, nombre.trim())
-            usuarioDao.actualizarNombre(correoLimpio, nombre.trim())
+            val uid = cuenta?.uid ?: return@llamar
+            asegurarUsuarioLocal(uid, correoLimpio, nombre.trim())
+            usuarioDao.actualizarNombre(uid, nombre.trim())
+            // Si la nube no responde, la cuenta igual queda creada: se anota la próxima vez que haya internet.
+            nullSiFallaLaRed {
+                candadoNube.withLock {
+                    usuariosNube.registrarConNombre(uid, correoLimpio, nombre.trim())?.let { usuarioDao.guardar(it.aEntidad()) }
+                }
+                anotados += uid
+            }
         }
     }
 
@@ -121,10 +146,23 @@ class SesionRepositorio(
     /** La contraseña escrita para confirmar una acción no es la de la cuenta. */
     private class ContrasenaIncorrecta : Exception()
 
+    /** Premium simulado (sin pago): se guarda en la nube y en Room. Sin internet lanza una excepción. */
     suspend fun mejorarAPremium() {
-        val correo = auth.currentUser?.email?.lowercase() ?: return
-        val usuario = usuarioDao.buscarPorCorreo(correo) ?: return
-        usuarioDao.actualizarPlan(usuario.id, TipoPlan.PREMIUM)
+        val uid = idUsuarioActual ?: return
+        usuariosNube.cambiarPlan(uid, TipoPlan.PREMIUM)
+        usuarioDao.actualizarPlan(uid, TipoPlan.PREMIUM)
+    }
+
+    /** Anota al usuario en la nube y copia a Room lo que hay allí. Sin internet no hace nada. */
+    private suspend fun anotarEnNube(cuenta: Cuenta) {
+        // Sin internet se intenta otra vez la próxima vez que una pantalla observe al usuario.
+        nullSiFallaLaRed {
+            candadoNube.withLock {
+                val nombre = cuenta.nombre?.takeIf { it.isNotBlank() } ?: cuenta.correo.substringBefore('@')
+                usuariosNube.registrar(cuenta.uid, cuenta.correo, nombre)?.let { usuarioDao.guardar(it.aEntidad()) }
+            }
+            anotados += cuenta.uid
+        }
     }
 
     private suspend fun asegurarUsuarioLocal(uid: String, correo: String, nombre: String?) {

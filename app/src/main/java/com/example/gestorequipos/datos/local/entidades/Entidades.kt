@@ -11,10 +11,14 @@ import com.example.gestorequipos.modelo.TipoPlan
 import java.time.LocalDate
 import java.time.LocalDateTime
 
-/** Datos del usuario en el teléfono. La contraseña no se guarda aquí: la maneja Firebase Authentication. */
+/**
+ * Copia en el teléfono de un usuario de la nube; [id] es su uid de Firebase.
+ * La contraseña no se guarda aquí: la maneja Firebase Authentication.
+ * El correo no es único en Room: la nube es la que lo controla.
+ */
 @Entity(
     tableName = "usuarios",
-    indices = [Index(value = ["correo"], unique = true)]
+    indices = [Index("correo")]
 )
 data class UsuarioEntity(
     @PrimaryKey val id: String,
@@ -197,7 +201,7 @@ data class EntregaEntity(
     indices = [Index("entregaId")]
 )
 data class AdjuntoEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @PrimaryKey val id: String,
     val entregaId: String,
     val tipo: TipoAdjunto,
     val contenido: String

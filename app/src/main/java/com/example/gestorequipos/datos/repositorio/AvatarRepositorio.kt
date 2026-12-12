@@ -4,6 +4,7 @@ import com.example.gestorequipos.datos.local.dao.AvatarDao
 import com.example.gestorequipos.datos.local.dao.UsuarioDao
 import com.example.gestorequipos.datos.local.entidades.AvatarEntity
 import com.example.gestorequipos.datos.remoto.DiceBearApi
+import com.example.gestorequipos.datos.remoto.nullSiFallaLaRed
 import com.example.gestorequipos.modelo.EntradaHistorialAvatar
 import com.example.gestorequipos.modelo.EstiloAvatar
 import com.example.gestorequipos.modelo.Usuario
@@ -28,7 +29,9 @@ class AvatarRepositorio(
     private val usuarioDao: UsuarioDao,
     private val api: DiceBearApi,
     private val historialRepositorio: HistorialAvatarRepositorio,
-    private val ahora: () -> Long = System::currentTimeMillis
+    private val ahora: () -> Long = System::currentTimeMillis,
+    /** Guarda el estilo nuevo en el usuario de la nube, para que los demás vean tu avatar. */
+    private val guardarEstiloEnNube: suspend (usuarioId: String, estilo: EstiloAvatar) -> Unit = { _, _ -> }
 ) {
 
     suspend fun obtener(usuario: Usuario): ByteArray? {
@@ -65,6 +68,7 @@ class AvatarRepositorio(
         // el estilo nuevo anotado, así no lo anota otra vez. El candado evita que se crucen.
         candadoHistorial.withLock {
             historialRepositorio.agregar(usuario.correo, estilo)
+            nullSiFallaLaRed { guardarEstiloEnNube(usuario.id, estilo) }
             usuarioDao.actualizarEstiloAvatar(usuario.id, estilo)
         }
     }
