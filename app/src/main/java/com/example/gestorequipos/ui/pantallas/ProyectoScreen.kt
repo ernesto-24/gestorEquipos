@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -43,6 +44,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.gestorequipos.datos.DatosEjemplo
@@ -69,6 +71,7 @@ import com.example.gestorequipos.ui.formatoFecha
 import com.example.gestorequipos.ui.theme.GestorEquiposTheme
 import com.example.gestorequipos.ui.viewmodel.BusquedaUiState
 import com.example.gestorequipos.ui.viewmodel.ProyectoUiState
+import java.time.LocalDate
 
 private enum class DialogoProyecto { MIEMBRO, QUITAR_MIEMBRO, TAREA, CICLO, BORRAR, SALIR }
 
@@ -88,6 +91,7 @@ fun ProyectoScreen(
     onCambiarEstimacion: (Boolean) -> Unit,
     onCambiarRecompensas: (Boolean) -> Unit,
     onLimpiarError: () -> Unit,
+    onCambiarCoordinador: (coordinadorId: String) -> Unit = {},
     onBorrarProyecto: (alTerminar: () -> Unit) -> Unit = {},
     onSalirDelProyecto: (alTerminar: () -> Unit) -> Unit = {}
 ) {
@@ -149,18 +153,29 @@ fun ProyectoScreen(
                 )
             }
             item {
-                InterruptoresDelProyecto(proyecto, onCambiarEstimacion, onCambiarRecompensas)
+                InterruptoresDelProyecto(proyecto, editable = estado.esCreador, onCambiarEstimacion, onCambiarRecompensas)
             }
             if (cicloActual == null) {
                 item {
                     EstadoVacio(
                         icono = Icons.Default.DateRange,
                         titulo = "Este proyecto todavía no tiene ciclos",
-                        mensaje = "Abre el primero con el botón «Abrir nuevo ciclo»."
+                        mensaje = if (estado.esCreador) {
+                            "Abre el primero con el botón «Abrir nuevo ciclo»."
+                        } else {
+                            "Cuando el creador abra un ciclo, aparecerá aquí."
+                        }
                     )
                 }
             } else {
-                item { TarjetaCicloActual(cicloActual) }
+                item {
+                    TarjetaCicloActual(
+                        ciclo = cicloActual,
+                        miembros = proyecto.miembros,
+                        puedeCambiarCoordinador = estado.esCreador && !cicloActual.cerrado,
+                        onCambiarCoordinador = onCambiarCoordinador
+                    )
+                }
                 item { TituloSeccion("Tareas del ciclo") }
                 if (cicloActual.tareas.isEmpty()) {
                     item {
@@ -178,6 +193,7 @@ fun ProyectoScreen(
             item {
                 BotonesDelCiclo(
                     cicloActual = cicloActual,
+                    esCreador = estado.esCreador,
                     onNuevaTarea = { dialogo = DialogoProyecto.TAREA },
                     onCerrarCiclo = onCerrarCiclo,
                     onAbrirNuevoCiclo = { dialogo = DialogoProyecto.CICLO }
@@ -219,6 +235,7 @@ fun ProyectoScreen(
         }
         DialogoProyecto.TAREA -> DialogoNuevaTarea(
             error = estado.error,
+            ciclo = cicloActual,
             onCrear = { titulo, fecha -> onCrearTarea(titulo, fecha, cerrarDialogo) },
             onCerrar = cerrarDialogo
         )
@@ -283,9 +300,12 @@ private fun SeccionMiembros(
                             Icon(
                                 Icons.Default.Close,
                                 contentDescription = "Quitar a ${miembro.nombre}",
+                                // El ícono sigue de 18 dp, pero la zona táctil es de 32 dp (lo alto del chip).
                                 modifier = Modifier
-                                    .size(18.dp)
-                                    .clickable { onQuitarMiembro(miembro) }
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .clickable(onClickLabel = "Quitar a ${miembro.nombre}") { onQuitarMiembro(miembro) }
+                                    .padding(7.dp)
                             )
                         }
                     } else {
@@ -303,9 +323,11 @@ private fun SeccionMiembros(
     }
 }
 
+/** Si no es [editable] (no es el creador), los interruptores se ven pero no se pueden tocar. */
 @Composable
 private fun InterruptoresDelProyecto(
     proyecto: Proyecto,
+    editable: Boolean,
     onCambiarEstimacion: (Boolean) -> Unit,
     onCambiarRecompensas: (Boolean) -> Unit
 ) {
@@ -314,22 +336,35 @@ private fun InterruptoresDelProyecto(
             modifier = Modifier.padding(horizontal = Espaciado.pantalla, vertical = Espaciado.pequeno),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            FilaInterruptor("Estimación de pesos", proyecto.plantilla != null, onCambiar = onCambiarEstimacion)
-            FilaInterruptor("Recompensas", proyecto.recompensasActivas, onCambiar = onCambiarRecompensas)
+            FilaInterruptor("Estimación de pesos", proyecto.plantilla != null, editable, onCambiar = onCambiarEstimacion)
+            FilaInterruptor("Recompensas", proyecto.recompensasActivas, editable, onCambiar = onCambiarRecompensas)
+            if (!editable) {
+                Text(
+                    "Solo el creador puede cambiar estas opciones",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun FilaInterruptor(texto: String, activado: Boolean, onCambiar: (Boolean) -> Unit) {
+private fun FilaInterruptor(texto: String, activado: Boolean, habilitado: Boolean, onCambiar: (Boolean) -> Unit) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(texto, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        Switch(checked = activado, onCheckedChange = onCambiar)
+        Switch(checked = activado, onCheckedChange = onCambiar, enabled = habilitado)
     }
 }
 
+/** Si [puedeCambiarCoordinador] (creador y ciclo abierto), muestra el menú para elegir otro coordinador. */
 @Composable
-private fun TarjetaCicloActual(ciclo: Ciclo) {
+private fun TarjetaCicloActual(
+    ciclo: Ciclo,
+    miembros: List<Usuario>,
+    puedeCambiarCoordinador: Boolean,
+    onCambiarCoordinador: (coordinadorId: String) -> Unit
+) {
     Tarjeta(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(Espaciado.pantalla),
@@ -350,6 +385,13 @@ private fun TarjetaCicloActual(ciclo: Ciclo) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (puedeCambiarCoordinador) {
+                MenuDeMiembros(
+                    textoBoton = "Cambiar coordinador",
+                    miembros = miembros,
+                    onElegir = { onCambiarCoordinador(it.id) }
+                )
+            }
         }
     }
 }
@@ -403,6 +445,7 @@ private fun FilaTarea(tarea: Tarea, onClick: () -> Unit) {
 @Composable
 private fun BotonesDelCiclo(
     cicloActual: Ciclo?,
+    esCreador: Boolean,
     onNuevaTarea: () -> Unit,
     onCerrarCiclo: () -> Unit,
     onAbrirNuevoCiclo: () -> Unit
@@ -418,8 +461,11 @@ private fun BotonesDelCiclo(
                 Text(if (cicloActual.cerrado) "Ver cierre del ciclo" else "Cerrar ciclo")
             }
         }
-        OutlinedButton(onClick = onAbrirNuevoCiclo, modifier = Modifier.fillMaxWidth()) {
-            Text("Abrir nuevo ciclo")
+        // Solo el creador abre ciclos, y solo cuando no hay uno abierto.
+        if (esCreador && (cicloActual == null || cicloActual.cerrado)) {
+            OutlinedButton(onClick = onAbrirNuevoCiclo, modifier = Modifier.fillMaxWidth()) {
+                Text("Abrir nuevo ciclo")
+            }
         }
     }
 }
@@ -505,6 +551,7 @@ private fun FilaUsuarioEncontrado(usuario: Usuario, onClick: () -> Unit) {
 @Composable
 private fun DialogoNuevaTarea(
     error: String?,
+    ciclo: Ciclo?,
     onCrear: (titulo: String, fechaLimite: String) -> Unit,
     onCerrar: () -> Unit
 ) {
@@ -519,6 +566,13 @@ private fun DialogoNuevaTarea(
     ) {
         CampoDeTexto("Título", titulo, onCambiar = { titulo = it })
         CampoDeTexto("Fecha límite (dd/mm/aaaa)", fechaLimite, onCambiar = { fechaLimite = it })
+        if (ciclo != null) {
+            Text(
+                "Entre el ${ciclo.inicio.format(formatoFecha)} y el ${ciclo.fin.format(formatoFecha)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
@@ -530,7 +584,7 @@ private fun DialogoNuevoCiclo(
     onCerrar: () -> Unit
 ) {
     var meta by remember { mutableStateOf("") }
-    var inicio by remember { mutableStateOf("") }
+    var inicio by remember { mutableStateOf(LocalDate.now().format(formatoFecha)) }
     var fin by remember { mutableStateOf("") }
     var coordinadorElegido by remember { mutableStateOf<Usuario?>(null) }
 

@@ -9,6 +9,7 @@ import com.example.gestorequipos.modelo.InformeContribucion
 import com.example.gestorequipos.modelo.PlantillaPesos
 import com.example.gestorequipos.modelo.Proyecto
 import com.example.gestorequipos.modelo.Usuario
+import com.example.gestorequipos.modelo.ValidacionFechas
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
@@ -78,12 +79,24 @@ class ProyectoRepositorio(
     suspend fun quitarMiembro(proyectoId: String, miembroId: String, solicitanteId: String): Resultado<Unit> = enLaNube {
         if (creadorDe(proyectoId) != solicitanteId) return Resultado.Error("Solo el creador puede quitar miembros")
         if (miembroId == solicitanteId) return Resultado.Error("No puedes quitarte a ti mismo: puedes borrar el proyecto")
+        if (coordinaCicloAbierto(proyectoId, miembroId)) {
+            return Resultado.Error("Coordina el ciclo abierto: primero cambia al coordinador")
+        }
         nube.ejecutar(*sentenciasParaQuitar(proyectoId, miembroId))
         sincronizador.sincronizar()
         Resultado.Exito(Unit)
     }
 
-    suspend fun configurar(proyectoId: String, plantillaId: String?, recompensasActivas: Boolean): Resultado<Unit> = enLaNube {
+    /** Cambia la plantilla de pesos y las recompensas. Solo puede hacerlo el creador. */
+    suspend fun configurar(
+        proyectoId: String,
+        plantillaId: String?,
+        recompensasActivas: Boolean,
+        solicitanteId: String
+    ): Resultado<Unit> = enLaNube {
+        if (creadorDe(proyectoId) != solicitanteId) {
+            return Resultado.Error("Solo el creador puede cambiar la configuración del proyecto")
+        }
         nube.ejecutar(
             "UPDATE proyectos SET plantilla_id = ?, recompensas_activas = ? WHERE id = ?",
             plantillaId, recompensasActivas, proyectoId
@@ -92,15 +105,22 @@ class ProyectoRepositorio(
         Resultado.Exito(Unit)
     }
 
+    /** Abre un ciclo nuevo. Solo el creador, con fechas válidas y sin otro ciclo abierto. */
     suspend fun abrirCiclo(
         proyectoId: String,
         meta: String,
         inicio: LocalDate,
         fin: LocalDate,
-        coordinadorId: String
+        coordinadorId: String,
+        solicitanteId: String
     ): Resultado<String> = enLaNube {
+        if (creadorDe(proyectoId) != solicitanteId) return Resultado.Error("Solo el creador puede abrir ciclos")
         if (meta.isBlank()) return Resultado.Error("Escribe la meta del ciclo")
-        if (fin.isBefore(inicio)) return Resultado.Error("La fecha de fin no puede ser antes del inicio")
+        ValidacionFechas.validarCiclo(inicio, fin, hoy())?.let { return Resultado.Error(it) }
+        if (!esMiembro(proyectoId, coordinadorId)) return Resultado.Error(COORDINADOR_NO_MIEMBRO)
+        if (contar("SELECT COUNT(*) AS n FROM ciclos WHERE proyecto_id = ? AND cerrado = 0", proyectoId) > 0) {
+            return Resultado.Error("Ya hay un ciclo abierto: ciérrenlo antes de abrir otro")
+        }
         val id = UUID.randomUUID().toString()
         nube.ejecutar(
             "INSERT INTO ciclos (id, proyecto_id, meta, inicio, fin, coordinador_id, cerrado, meta_cumplida) " +
@@ -109,6 +129,21 @@ class ProyectoRepositorio(
         )
         sincronizador.sincronizar()
         Resultado.Exito(id)
+    }
+
+    /** Cambia al coordinador del ciclo abierto. Solo puede hacerlo el creador. */
+    suspend fun cambiarCoordinador(cicloId: String, coordinadorId: String, solicitanteId: String): Resultado<Unit> = enLaNube {
+        val ciclo = nube.consultar<FilaCiclo>(
+            "SELECT c.proyecto_id AS proyectoId, p.creador_id AS creadorId, c.cerrado AS cerrado " +
+                "FROM ciclos c JOIN proyectos p ON p.id = c.proyecto_id WHERE c.id = ?",
+            cicloId
+        ).firstOrNull() ?: return Resultado.Error("El ciclo ya no existe")
+        if (ciclo.creadorId != solicitanteId) return Resultado.Error("Solo el creador puede cambiar al coordinador")
+        if (ciclo.cerrado == 1) return Resultado.Error("El ciclo ya está cerrado")
+        if (!esMiembro(ciclo.proyectoId, coordinadorId)) return Resultado.Error(COORDINADOR_NO_MIEMBRO)
+        nube.ejecutar("UPDATE ciclos SET coordinador_id = ? WHERE id = ?", coordinadorId, cicloId)
+        sincronizador.sincronizar()
+        Resultado.Exito(Unit)
     }
 
     /** Cierra el ciclo; la meta se cumple si tiene tareas y todas están HECHAS. */
@@ -148,6 +183,9 @@ class ProyectoRepositorio(
         if (creadorId == usuarioId) {
             return Resultado.Error("Eres el creador: no puedes salir del proyecto. Si ya no lo necesitan, bórralo.")
         }
+        if (coordinaCicloAbierto(proyectoId, usuarioId)) {
+            return Resultado.Error("Coordinas el ciclo abierto: pide al creador que cambie al coordinador antes de salir")
+        }
         nube.ejecutar(*sentenciasParaQuitar(proyectoId, usuarioId))
         sincronizador.sincronizar()
         Resultado.Exito(Unit)
@@ -168,6 +206,16 @@ class ProyectoRepositorio(
         nube.consultar<FilaCreador>("SELECT creador_id AS creadorId FROM proyectos WHERE id = ?", proyectoId)
             .firstOrNull()?.creadorId
 
+    private suspend fun esMiembro(proyectoId: String, usuarioId: String): Boolean =
+        contar("SELECT COUNT(*) AS n FROM miembros WHERE proyecto_id = ? AND usuario_id = ?", proyectoId, usuarioId) > 0
+
+    /** Quien coordina el ciclo abierto no puede dejar el proyecto: el ciclo quedaría sin coordinador. */
+    private suspend fun coordinaCicloAbierto(proyectoId: String, usuarioId: String): Boolean =
+        contar(
+            "SELECT COUNT(*) AS n FROM ciclos WHERE proyecto_id = ? AND cerrado = 0 AND coordinador_id = ?",
+            proyectoId, usuarioId
+        ) > 0
+
     private suspend fun contar(sql: String, vararg valores: Any?): Int =
         nube.consultar<Conteo>(sql, *valores).firstOrNull()?.n ?: 0
 }
@@ -177,3 +225,8 @@ private data class Conteo(val n: Int)
 
 @Keep
 private data class FilaCreador(val creadorId: String)
+
+@Keep
+private data class FilaCiclo(val proyectoId: String, val creadorId: String, val cerrado: Int)
+
+private const val COORDINADOR_NO_MIEMBRO = "El coordinador tiene que ser miembro del proyecto"
