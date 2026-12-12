@@ -4,7 +4,6 @@ import androidx.annotation.Keep
 import com.example.gestorequipos.datos.local.AppDatabase
 import com.example.gestorequipos.datos.remoto.BaseDatosNube
 import com.example.gestorequipos.datos.remoto.Sentencia
-import com.example.gestorequipos.datos.remoto.UsuarioRemoto
 import com.example.gestorequipos.datos.remoto.UsuariosNube
 import com.example.gestorequipos.modelo.InformeContribucion
 import com.example.gestorequipos.modelo.PlantillaPesos
@@ -24,6 +23,7 @@ class ProyectoRepositorio(
     private val db: AppDatabase,
     private val nube: BaseDatosNube,
     private val sincronizador: SincronizadorNube,
+    private val usuariosNube: UsuariosNube,
     private val hoy: () -> LocalDate = LocalDate::now
 ) {
 
@@ -61,14 +61,26 @@ class ProyectoRepositorio(
         Resultado.Exito(id)
     }
 
-    /** Agrega al proyecto al usuario de la nube con ese correo. */
-    suspend fun agregarMiembro(proyectoId: String, correo: String): Resultado<Usuario> = enLaNube {
-        val usuario = nube.consultar<UsuarioRemoto>(
-            "SELECT ${UsuariosNube.COLUMNAS} FROM usuarios WHERE correo = ?", correo.trim().lowercase()
-        ).firstOrNull() ?: return Resultado.Error("No hay ningún usuario con ese correo. Primero tiene que crear su cuenta en la app.")
-        nube.ejecutar("INSERT OR IGNORE INTO miembros (proyecto_id, usuario_id) VALUES (?, ?)", proyectoId, usuario.id)
+    /** Usuarios de la app que coinciden con [texto] (nombre o correo) y aún no son miembros del proyecto. */
+    suspend fun buscarUsuarios(proyectoId: String, texto: String): Resultado<List<Usuario>> = enLaNube {
+        Resultado.Exito(usuariosNube.buscar(texto, proyectoId).map { it.aEntidad().aModelo() })
+    }
+
+    /** Agrega al proyecto al usuario [usuarioId]. Solo puede hacerlo el creador. */
+    suspend fun agregarMiembro(proyectoId: String, usuarioId: String, solicitanteId: String): Resultado<Unit> = enLaNube {
+        if (creadorDe(proyectoId) != solicitanteId) return Resultado.Error("Solo el creador puede agregar miembros")
+        nube.ejecutar("INSERT OR IGNORE INTO miembros (proyecto_id, usuario_id) VALUES (?, ?)", proyectoId, usuarioId)
         sincronizador.sincronizar()
-        Resultado.Exito(usuario.aEntidad().aModelo())
+        Resultado.Exito(Unit)
+    }
+
+    /** Saca del proyecto a [miembroId]; sus tareas quedan sin responsable. Solo puede hacerlo el creador. */
+    suspend fun quitarMiembro(proyectoId: String, miembroId: String, solicitanteId: String): Resultado<Unit> = enLaNube {
+        if (creadorDe(proyectoId) != solicitanteId) return Resultado.Error("Solo el creador puede quitar miembros")
+        if (miembroId == solicitanteId) return Resultado.Error("No puedes quitarte a ti mismo: puedes borrar el proyecto")
+        nube.ejecutar(*sentenciasParaQuitar(proyectoId, miembroId))
+        sincronizador.sincronizar()
+        Resultado.Exito(Unit)
     }
 
     suspend fun configurar(proyectoId: String, plantillaId: String?, recompensasActivas: Boolean): Resultado<Unit> = enLaNube {

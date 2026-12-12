@@ -1,5 +1,6 @@
 package com.example.gestorequipos.ui.pantallas
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -7,17 +8,23 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -28,6 +35,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,21 +62,27 @@ import com.example.gestorequipos.ui.Espaciado
 import com.example.gestorequipos.ui.EstadoVacio
 import com.example.gestorequipos.ui.MenuDeMiembros
 import com.example.gestorequipos.ui.Tarjeta
+import com.example.gestorequipos.ui.TarjetaError
 import com.example.gestorequipos.ui.TituloSeccion
 import com.example.gestorequipos.ui.VistaPreviaClaroOscuro
 import com.example.gestorequipos.ui.formatoFecha
 import com.example.gestorequipos.ui.theme.GestorEquiposTheme
+import com.example.gestorequipos.ui.viewmodel.BusquedaUiState
 import com.example.gestorequipos.ui.viewmodel.ProyectoUiState
 
-private enum class DialogoProyecto { MIEMBRO, TAREA, CICLO, BORRAR, SALIR }
+private enum class DialogoProyecto { MIEMBRO, QUITAR_MIEMBRO, TAREA, CICLO, BORRAR, SALIR }
 
 @Composable
 fun ProyectoScreen(
     estado: ProyectoUiState,
+    busqueda: BusquedaUiState = BusquedaUiState(),
     onVolver: () -> Unit,
     onAbrirTarea: (tareaId: String) -> Unit,
     onCerrarCiclo: () -> Unit,
-    onAgregarMiembro: (correo: String, alTerminar: () -> Unit) -> Unit,
+    onAgregarMiembro: (usuarioId: String, alTerminar: () -> Unit) -> Unit,
+    onBuscarUsuarios: (texto: String) -> Unit = {},
+    onLimpiarBusqueda: () -> Unit = {},
+    onQuitarMiembro: (miembroId: String, alTerminar: () -> Unit) -> Unit = { _, _ -> },
     onCrearTarea: (titulo: String, fechaLimite: String, alTerminar: () -> Unit) -> Unit,
     onAbrirCiclo: (meta: String, inicio: String, fin: String, coordinadorId: String?, alTerminar: () -> Unit) -> Unit,
     onCambiarEstimacion: (Boolean) -> Unit,
@@ -80,6 +94,8 @@ fun ProyectoScreen(
     val proyecto = estado.proyecto
     val cicloActual = estado.cicloActual
     var dialogo by rememberSaveable { mutableStateOf<DialogoProyecto?>(null) }
+    // Id del miembro que se va a quitar (se confirma en un diálogo).
+    var miembroAQuitarId by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val cerrarDialogo = {
         dialogo = null
@@ -121,7 +137,16 @@ fun ProyectoScreen(
             verticalArrangement = Arrangement.spacedBy(Espaciado.entreElementos)
         ) {
             item {
-                SeccionMiembros(proyecto.miembros, onAgregarMiembro = { dialogo = DialogoProyecto.MIEMBRO })
+                SeccionMiembros(
+                    miembros = proyecto.miembros,
+                    creadorId = proyecto.creador.id,
+                    esCreador = estado.esCreador,
+                    onAgregarMiembro = { dialogo = DialogoProyecto.MIEMBRO },
+                    onQuitarMiembro = { miembro ->
+                        miembroAQuitarId = miembro.id
+                        dialogo = DialogoProyecto.QUITAR_MIEMBRO
+                    }
+                )
             }
             item {
                 InterruptoresDelProyecto(proyecto, onCambiarEstimacion, onCambiarRecompensas)
@@ -162,11 +187,36 @@ fun ProyectoScreen(
     }
 
     when (dialogo) {
-        DialogoProyecto.MIEMBRO -> DialogoAgregarMiembro(
-            error = estado.error,
-            onAgregar = { correo -> onAgregarMiembro(correo, cerrarDialogo) },
-            onCerrar = cerrarDialogo
-        )
+        DialogoProyecto.MIEMBRO -> {
+            val cerrarBusqueda = {
+                cerrarDialogo()
+                onLimpiarBusqueda()
+            }
+            DialogoAgregarMiembro(
+                busqueda = busqueda,
+                error = estado.error,
+                onBuscar = onBuscarUsuarios,
+                onAgregar = { usuarioId -> onAgregarMiembro(usuarioId, cerrarBusqueda) },
+                onCerrar = cerrarBusqueda
+            )
+        }
+        DialogoProyecto.QUITAR_MIEMBRO -> {
+            val miembro = proyecto?.miembros?.find { it.id == miembroAQuitarId }
+            // Si ya no es miembro (por ejemplo, lo quitaron desde otro teléfono) no hay nada que confirmar.
+            if (miembro == null) {
+                LaunchedEffect(Unit) { cerrarDialogo() }
+            } else {
+                DialogoSimple(
+                    titulo = "¿Quitar a ${miembro.nombre}?",
+                    textoConfirmar = "Quitar",
+                    onCerrar = cerrarDialogo,
+                    onConfirmar = { onQuitarMiembro(miembro.id, cerrarDialogo) },
+                    error = estado.error
+                ) {
+                    Text("Dejará de ver el proyecto y sus tareas quedarán sin responsable.")
+                }
+            }
+        }
         DialogoProyecto.TAREA -> DialogoNuevaTarea(
             error = estado.error,
             onCrear = { titulo, fecha -> onCrearTarea(titulo, fecha, cerrarDialogo) },
@@ -208,8 +258,15 @@ fun ProyectoScreen(
     )
 }
 
+/** Chips de los miembros. El creador ve el botón para agregar y una ✕ para quitar a los demás. */
 @Composable
-private fun SeccionMiembros(miembros: List<Usuario>, onAgregarMiembro: () -> Unit) {
+private fun SeccionMiembros(
+    miembros: List<Usuario>,
+    creadorId: String,
+    esCreador: Boolean,
+    onAgregarMiembro: () -> Unit,
+    onQuitarMiembro: (Usuario) -> Unit
+) {
     Column(verticalArrangement = Arrangement.spacedBy(Espaciado.pequeno)) {
         TituloSeccion("Miembros")
         Row(
@@ -220,13 +277,28 @@ private fun SeccionMiembros(miembros: List<Usuario>, onAgregarMiembro: () -> Uni
                 AssistChip(
                     onClick = {},
                     label = { Text(miembro.nombre) },
-                    leadingIcon = { AvatarUsuario(miembro, tamano = 24.dp) }
+                    leadingIcon = { AvatarUsuario(miembro, tamano = 24.dp) },
+                    trailingIcon = if (esCreador && miembro.id != creadorId) {
+                        {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = "Quitar a ${miembro.nombre}",
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clickable { onQuitarMiembro(miembro) }
+                            )
+                        }
+                    } else {
+                        null
+                    }
                 )
             }
         }
-        TextButton(onClick = onAgregarMiembro) {
-            Icon(Icons.Default.Add, contentDescription = null)
-            Text("Agregar miembro")
+        if (esCreador) {
+            TextButton(onClick = onAgregarMiembro) {
+                Icon(Icons.Default.Add, contentDescription = null)
+                Text("Agregar miembro")
+            }
         }
     }
 }
@@ -352,17 +424,81 @@ private fun BotonesDelCiclo(
     }
 }
 
+/**
+ * Busca usuarios de la app por nombre o correo (como "agregar amigos") y agrega al que se toque.
+ * [error] es el error al agregar; el de la búsqueda viene en [busqueda].
+ */
 @Composable
-private fun DialogoAgregarMiembro(error: String?, onAgregar: (String) -> Unit, onCerrar: () -> Unit) {
-    var correo by remember { mutableStateOf("") }
-    DialogoSimple(
-        titulo = "Agregar miembro",
-        textoConfirmar = "Agregar",
-        onCerrar = onCerrar,
-        onConfirmar = { onAgregar(correo) },
-        error = error
+private fun DialogoAgregarMiembro(
+    busqueda: BusquedaUiState,
+    error: String?,
+    onBuscar: (String) -> Unit,
+    onAgregar: (usuarioId: String) -> Unit,
+    onCerrar: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onCerrar,
+        title = { Text("Agregar miembro") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Espaciado.entreElementos)) {
+                CampoDeTexto("Nombre o correo", busqueda.texto, onCambiar = onBuscar)
+                when {
+                    !busqueda.textoSuficiente -> TextoAyudaBusqueda("Escribe al menos 2 letras")
+                    busqueda.buscando -> Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Espaciado.pequeno)
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        TextoAyudaBusqueda("Buscando…")
+                    }
+                    busqueda.error != null -> TarjetaError(busqueda.error)
+                    busqueda.resultados.isEmpty() -> TextoAyudaBusqueda("No hay usuarios con ese nombre o correo")
+                    // Unas 5 filas a la vista; el resto con scroll, sin desbordar el diálogo.
+                    else -> Column(
+                        modifier = Modifier
+                            .heightIn(max = 280.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        busqueda.resultados.forEach { usuario ->
+                            FilaUsuarioEncontrado(usuario, onClick = { onAgregar(usuario.id) })
+                        }
+                    }
+                }
+                if (error != null) TarjetaError(error)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onCerrar) { Text("Cerrar") }
+        }
+    )
+}
+
+@Composable
+private fun TextoAyudaBusqueda(texto: String) {
+    Text(texto, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun FilaUsuarioEncontrado(usuario: Usuario, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = Espaciado.pequeno),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Espaciado.entreElementos)
     ) {
-        CampoDeTexto("Correo del miembro", correo, onCambiar = { correo = it })
+        AvatarUsuario(usuario, tamano = 40.dp)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(usuario.nombre, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                usuario.correo,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -454,6 +590,23 @@ private fun VistaPreviaProyectoSinCiclos() {
             onCambiarEstimacion = {},
             onCambiarRecompensas = {},
             onLimpiarError = {}
+        )
+    }
+}
+
+@VistaPreviaClaroOscuro
+@Composable
+private fun VistaPreviaDialogoAgregarMiembro() {
+    GestorEquiposTheme {
+        DialogoAgregarMiembro(
+            busqueda = BusquedaUiState(
+                texto = "ro",
+                resultados = listOf(DatosEjemplo.ana, DatosEjemplo.camila, DatosEjemplo.diego)
+            ),
+            error = null,
+            onBuscar = {},
+            onAgregar = {},
+            onCerrar = {}
         )
     }
 }
