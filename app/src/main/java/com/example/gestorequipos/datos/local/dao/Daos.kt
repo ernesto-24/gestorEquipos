@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Upsert
 import com.example.gestorequipos.datos.local.entidades.AdjuntoEntity
 import com.example.gestorequipos.datos.local.entidades.AvatarEntity
 import com.example.gestorequipos.datos.local.entidades.CicloEntity
@@ -25,11 +26,12 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface UsuarioDao {
-    @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insertar(usuario: UsuarioEntity)
+    /** Crea o actualiza el usuario (sin borrarlo, así no se pierden sus proyectos ni su avatar). */
+    @Upsert
+    suspend fun guardar(usuario: UsuarioEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertarTodos(usuarios: List<UsuarioEntity>)
+    @Upsert
+    suspend fun guardarTodos(usuarios: List<UsuarioEntity>)
 
     @Query("SELECT * FROM usuarios WHERE correo = :correo LIMIT 1")
     suspend fun buscarPorCorreo(correo: String): UsuarioEntity?
@@ -40,18 +42,12 @@ interface UsuarioDao {
     @Query("SELECT * FROM usuarios WHERE id = :id")
     fun observarPorId(id: String): Flow<UsuarioEntity?>
 
-    @Query("SELECT * FROM usuarios WHERE correo = :correo LIMIT 1")
-    fun observarPorCorreo(correo: String): Flow<UsuarioEntity?>
-
-    /** Crea el usuario solo si su correo todavía no está en Room. */
+    /** Crea el usuario solo si todavía no está en Room (por ejemplo, la primera vez sin internet). */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertarSiNoExiste(usuario: UsuarioEntity)
 
-    @Query("UPDATE usuarios SET nombre = :nombre WHERE correo = :correo")
-    suspend fun actualizarNombre(correo: String, nombre: String)
-
-    @Query("SELECT COUNT(*) FROM usuarios")
-    suspend fun contar(): Int
+    @Query("UPDATE usuarios SET nombre = :nombre WHERE id = :id")
+    suspend fun actualizarNombre(id: String, nombre: String)
 
     @Query("UPDATE usuarios SET plan = :plan WHERE id = :id")
     suspend fun actualizarPlan(id: String, plan: TipoPlan)
