@@ -11,8 +11,12 @@ import com.example.gestorequipos.datos.repositorio.AvatarRepositorio
 import com.example.gestorequipos.datos.repositorio.HistorialAvatarRepositorio
 import com.example.gestorequipos.datos.repositorio.ProyectoRepositorio
 import com.example.gestorequipos.datos.repositorio.SesionRepositorio
+import com.example.gestorequipos.datos.repositorio.SincronizadorNube
 import com.example.gestorequipos.datos.repositorio.TareaRepositorio
 import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /** Crea una sola vez la base de datos y los repositorios, y los comparte con toda la app. */
 class ContenedorApp(context: Context) {
@@ -23,8 +27,18 @@ class ContenedorApp(context: Context) {
     val usuariosNube = UsuariosNube(ClienteSQLiteCloud.nube)
 
     val sesionRepositorio = SesionRepositorio(baseDatos.usuarioDao(), FirebaseAuth.getInstance(), usuariosNube)
-    val proyectoRepositorio = ProyectoRepositorio(baseDatos)
-    val tareaRepositorio = TareaRepositorio(baseDatos)
+    // Vive mientras la app esté abierta: aquí corre la sincronización con la nube.
+    private val alcance = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    val sincronizador = SincronizadorNube(
+        ClienteSQLiteCloud.nube,
+        baseDatos.sincronizacionDao(),
+        idUsuario = { sesionRepositorio.idUsuarioActual },
+        alcance = alcance
+    )
+
+    val proyectoRepositorio = ProyectoRepositorio(baseDatos, ClienteSQLiteCloud.nube, sincronizador)
+    val tareaRepositorio = TareaRepositorio(baseDatos, ClienteSQLiteCloud.nube, sincronizador)
     val avatarRepositorio = AvatarRepositorio(
         baseDatos.avatarDao(),
         baseDatos.usuarioDao(),

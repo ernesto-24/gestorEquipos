@@ -19,7 +19,6 @@ import com.example.gestorequipos.datos.local.entidades.ProyectoEntity
 import com.example.gestorequipos.datos.local.entidades.TareaCompleta
 import com.example.gestorequipos.datos.local.entidades.TareaEntity
 import com.example.gestorequipos.datos.local.entidades.UsuarioEntity
-import com.example.gestorequipos.modelo.EstadoTarea
 import com.example.gestorequipos.modelo.EstiloAvatar
 import com.example.gestorequipos.modelo.TipoPlan
 import kotlinx.coroutines.flow.Flow
@@ -58,12 +57,6 @@ interface UsuarioDao {
 
 @Dao
 interface PlantillaDao {
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertarPlantillas(plantillas: List<PlantillaEntity>)
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertarNiveles(niveles: List<NivelPesoEntity>)
-
     @Transaction
     @Query("SELECT * FROM plantillas_peso ORDER BY nombre")
     fun observarTodas(): Flow<List<PlantillaConNiveles>>
@@ -71,12 +64,6 @@ interface PlantillaDao {
 
 @Dao
 interface ProyectoDao {
-    @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insertar(proyecto: ProyectoEntity)
-
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertarMiembros(miembros: List<MiembroEntity>)
-
     /** Proyectos donde el usuario es miembro, con todo su contenido. */
     @Transaction
     @Query(
@@ -92,81 +79,77 @@ interface ProyectoDao {
     @Transaction
     @Query("SELECT * FROM proyectos WHERE id = :id")
     fun observarPorId(id: String): Flow<ProyectoCompleto?>
-
-    @Query("SELECT COUNT(*) FROM proyectos WHERE creadorId = :usuarioId")
-    suspend fun contarCreadosPor(usuarioId: String): Int
-
-    @Query("UPDATE proyectos SET plantillaId = :plantillaId, recompensasActivas = :recompensas WHERE id = :id")
-    suspend fun actualizarConfiguracion(id: String, plantillaId: String?, recompensas: Boolean)
-}
-
-@Dao
-interface CicloDao {
-    @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insertar(ciclo: CicloEntity)
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertarTodos(ciclos: List<CicloEntity>)
-
-    @Query("UPDATE ciclos SET cerrado = 1, metaCumplida = :metaCumplida WHERE id = :id")
-    suspend fun cerrar(id: String, metaCumplida: Boolean)
 }
 
 @Dao
 interface TareaDao {
-    @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insertar(tarea: TareaEntity)
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertarTodas(tareas: List<TareaEntity>)
-
     @Transaction
     @Query("SELECT * FROM tareas WHERE id = :id")
     fun observarPorId(id: String): Flow<TareaCompleta?>
-
-    @Query("SELECT * FROM tareas WHERE id = :id")
-    suspend fun buscarPorId(id: String): TareaEntity?
-
-    @Query("SELECT * FROM tareas WHERE cicloId = :cicloId")
-    suspend fun deCiclo(cicloId: String): List<TareaEntity>
-
-    @Query("UPDATE tareas SET responsableId = :usuarioId WHERE id = :id")
-    suspend fun asignar(id: String, usuarioId: String?)
-
-    @Query("UPDATE tareas SET estado = :estado WHERE id = :id")
-    suspend fun actualizarEstado(id: String, estado: EstadoTarea)
-
-    @Query("UPDATE tareas SET pesoId = :nivelId, cantidadVotos = cantidadVotos + 1 WHERE id = :id")
-    suspend fun registrarVoto(id: String, nivelId: String)
-
-    @Query("UPDATE tareas SET fueATiempo = :aTiempo WHERE id = :id")
-    suspend fun marcarATiempo(id: String, aTiempo: Boolean)
 }
 
+/**
+ * Copia en Room lo que hay en la nube. Room es solo una caché: las pantallas la leen,
+ * y cada cambio se escribe primero en la nube y después se vuelve a copiar.
+ */
 @Dao
-interface EntregaDao {
-    @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insertar(entrega: EntregaEntity)
+interface SincronizacionDao {
+    @Query("DELETE FROM adjuntos") suspend fun borrarAdjuntos()
+    @Query("DELETE FROM entregas") suspend fun borrarEntregas()
+    @Query("DELETE FROM tareas") suspend fun borrarTareas()
+    @Query("DELETE FROM ciclos") suspend fun borrarCiclos()
+    @Query("DELETE FROM miembros_proyecto") suspend fun borrarMiembros()
+    @Query("DELETE FROM proyectos") suspend fun borrarProyectos()
+    @Query("DELETE FROM niveles_peso") suspend fun borrarNiveles()
+    @Query("DELETE FROM plantillas_peso") suspend fun borrarPlantillas()
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertarTodas(entregas: List<EntregaEntity>)
+    @Upsert suspend fun guardarUsuarios(usuarios: List<UsuarioEntity>)
+    @Insert suspend fun insertarPlantillas(plantillas: List<PlantillaEntity>)
+    @Insert suspend fun insertarNiveles(niveles: List<NivelPesoEntity>)
+    @Insert suspend fun insertarProyectos(proyectos: List<ProyectoEntity>)
+    @Insert suspend fun insertarMiembros(miembros: List<MiembroEntity>)
+    @Insert suspend fun insertarCiclos(ciclos: List<CicloEntity>)
+    @Insert suspend fun insertarTareas(tareas: List<TareaEntity>)
+    @Insert suspend fun insertarEntregas(entregas: List<EntregaEntity>)
+    @Insert suspend fun insertarAdjuntos(adjuntos: List<AdjuntoEntity>)
 
-    @Insert
-    suspend fun insertarAdjuntos(adjuntos: List<AdjuntoEntity>)
-
-    /** Guarda la entrega y sus adjuntos juntos (o ninguno si algo falla). */
+    /** Cambia todo el contenido por [copia] en una sola transacción (las pantallas no ven el paso intermedio). */
     @Transaction
-    suspend fun insertarConAdjuntos(entrega: EntregaEntity, adjuntos: List<AdjuntoEntity>) {
-        insertar(entrega)
-        insertarAdjuntos(adjuntos)
+    suspend fun reemplazar(copia: CopiaLocal) {
+        // De hijos a padres, para no romper las claves foráneas.
+        borrarAdjuntos()
+        borrarEntregas()
+        borrarTareas()
+        borrarCiclos()
+        borrarMiembros()
+        borrarProyectos()
+        borrarNiveles()
+        borrarPlantillas()
+
+        guardarUsuarios(copia.usuarios)
+        insertarPlantillas(copia.plantillas)
+        insertarNiveles(copia.niveles)
+        insertarProyectos(copia.proyectos)
+        insertarMiembros(copia.miembros)
+        insertarCiclos(copia.ciclos)
+        insertarTareas(copia.tareas)
+        insertarEntregas(copia.entregas)
+        insertarAdjuntos(copia.adjuntos)
     }
-
-    @Query("SELECT * FROM entregas WHERE id = :id")
-    suspend fun buscarPorId(id: String): EntregaEntity?
-
-    @Query("UPDATE entregas SET revisorId = :revisorId, aprobada = :aprobada WHERE id = :id")
-    suspend fun revisar(id: String, revisorId: String, aprobada: Boolean)
 }
+
+/** Todo lo que se copia de la nube a Room en una sincronización. */
+data class CopiaLocal(
+    val usuarios: List<UsuarioEntity>,
+    val plantillas: List<PlantillaEntity>,
+    val niveles: List<NivelPesoEntity>,
+    val proyectos: List<ProyectoEntity>,
+    val miembros: List<MiembroEntity>,
+    val ciclos: List<CicloEntity>,
+    val tareas: List<TareaEntity>,
+    val entregas: List<EntregaEntity>,
+    val adjuntos: List<AdjuntoEntity>
+)
 
 @Dao
 interface AvatarDao {

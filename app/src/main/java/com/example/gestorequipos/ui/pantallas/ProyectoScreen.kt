@@ -45,6 +45,7 @@ import com.example.gestorequipos.modelo.Usuario
 import com.example.gestorequipos.ui.AvatarUsuario
 import com.example.gestorequipos.ui.AvisoDeError
 import com.example.gestorequipos.ui.BarraSuperior
+import com.example.gestorequipos.ui.BotonDeBarra
 import com.example.gestorequipos.ui.CampoDeTexto
 import com.example.gestorequipos.ui.Cargando
 import com.example.gestorequipos.ui.ChipEstadoTarea
@@ -59,7 +60,7 @@ import com.example.gestorequipos.ui.formatoFecha
 import com.example.gestorequipos.ui.theme.GestorEquiposTheme
 import com.example.gestorequipos.ui.viewmodel.ProyectoUiState
 
-private enum class DialogoProyecto { MIEMBRO, TAREA, CICLO }
+private enum class DialogoProyecto { MIEMBRO, TAREA, CICLO, BORRAR, SALIR }
 
 @Composable
 fun ProyectoScreen(
@@ -72,7 +73,9 @@ fun ProyectoScreen(
     onAbrirCiclo: (meta: String, inicio: String, fin: String, coordinadorId: String?, alTerminar: () -> Unit) -> Unit,
     onCambiarEstimacion: (Boolean) -> Unit,
     onCambiarRecompensas: (Boolean) -> Unit,
-    onLimpiarError: () -> Unit
+    onLimpiarError: () -> Unit,
+    onBorrarProyecto: (alTerminar: () -> Unit) -> Unit = {},
+    onSalirDelProyecto: (alTerminar: () -> Unit) -> Unit = {}
 ) {
     val proyecto = estado.proyecto
     val cicloActual = estado.cicloActual
@@ -84,7 +87,18 @@ fun ProyectoScreen(
     }
 
     Scaffold(
-        topBar = { BarraSuperior(titulo = proyecto?.nombre ?: "Proyecto", onVolver = onVolver) },
+        topBar = {
+            BarraSuperior(titulo = proyecto?.nombre ?: "Proyecto", onVolver = onVolver) {
+                // El creador puede borrar el proyecto; los demás miembros, salirse.
+                if (proyecto != null && estado.usuario != null) {
+                    if (estado.esCreador) {
+                        BotonDeBarra("Borrar") { dialogo = DialogoProyecto.BORRAR }
+                    } else {
+                        BotonDeBarra("Salir") { dialogo = DialogoProyecto.SALIR }
+                    }
+                }
+            }
+        },
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { espacioInterno ->
         if (estado.cargando) {
@@ -164,6 +178,24 @@ fun ProyectoScreen(
             onAbrir = { meta, inicio, fin, coordinadorId -> onAbrirCiclo(meta, inicio, fin, coordinadorId, cerrarDialogo) },
             onCerrar = cerrarDialogo
         )
+        DialogoProyecto.BORRAR -> DialogoSimple(
+            titulo = "¿Borrar el proyecto?",
+            textoConfirmar = "Borrar",
+            onCerrar = cerrarDialogo,
+            onConfirmar = { onBorrarProyecto { dialogo = null; onLimpiarError(); onVolver() } },
+            error = estado.error
+        ) {
+            Text("Se borrarán sus ciclos, tareas y entregas para todos los miembros. Esto no se puede deshacer.")
+        }
+        DialogoProyecto.SALIR -> DialogoSimple(
+            titulo = "¿Salir del proyecto?",
+            textoConfirmar = "Salir",
+            onCerrar = cerrarDialogo,
+            onConfirmar = { onSalirDelProyecto { dialogo = null; onLimpiarError(); onVolver() } },
+            error = estado.error
+        ) {
+            Text("Dejarás de ver este proyecto y tus tareas quedarán sin responsable. Para volver, alguien tendrá que agregarte otra vez.")
+        }
         null -> Unit
     }
 

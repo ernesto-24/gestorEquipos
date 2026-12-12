@@ -1,11 +1,11 @@
 package com.example.gestorequipos.datos.repositorio
 
-import androidx.room.withTransaction
+import androidx.annotation.Keep
 import com.example.gestorequipos.datos.local.AppDatabase
-import com.example.gestorequipos.datos.local.entidades.CicloEntity
-import com.example.gestorequipos.datos.local.entidades.MiembroEntity
-import com.example.gestorequipos.datos.local.entidades.ProyectoEntity
-import com.example.gestorequipos.modelo.EstadoTarea
+import com.example.gestorequipos.datos.remoto.BaseDatosNube
+import com.example.gestorequipos.datos.remoto.Sentencia
+import com.example.gestorequipos.datos.remoto.UsuarioRemoto
+import com.example.gestorequipos.datos.remoto.UsuariosNube
 import com.example.gestorequipos.modelo.InformeContribucion
 import com.example.gestorequipos.modelo.PlantillaPesos
 import com.example.gestorequipos.modelo.Proyecto
@@ -15,16 +15,26 @@ import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 import java.util.UUID
 
-class ProyectoRepositorio(private val db: AppDatabase) {
+/**
+ * Proyectos guardados en la nube (SQLite Cloud) y compartidos entre sus miembros.
+ * Se leen de Room, que [SincronizadorNube] mantiene igual que la nube; los cambios se escriben
+ * en la nube y después se sincroniza, así se ven enseguida.
+ */
+class ProyectoRepositorio(
+    private val db: AppDatabase,
+    private val nube: BaseDatosNube,
+    private val sincronizador: SincronizadorNube,
+    private val hoy: () -> LocalDate = LocalDate::now
+) {
 
     private val proyectoDao = db.proyectoDao()
-    private val cicloDao = db.cicloDao()
 
     fun misProyectos(usuarioId: String): Flow<List<Proyecto>> =
-        proyectoDao.observarDeUsuario(usuarioId).map { lista -> lista.map { it.aModelo() } }
+        sincronizador.mientrasSeObserva(proyectoDao.observarDeUsuario(usuarioId))
+            .map { lista -> lista.map { it.aModelo() } }
 
     fun proyecto(id: String): Flow<Proyecto?> =
-        proyectoDao.observarPorId(id).map { it?.aModelo() }
+        sincronizador.mientrasSeObserva(proyectoDao.observarPorId(id)).map { it?.aModelo() }
 
     fun plantillas(): Flow<List<PlantillaPesos>> =
         db.plantillaDao().observarTodas().map { lista -> lista.map { it.aModelo() } }
@@ -32,29 +42,43 @@ class ProyectoRepositorio(private val db: AppDatabase) {
     fun informe(proyectoId: String): Flow<List<InformeContribucion>> =
         proyecto(proyectoId).map { it?.let(CalculadoraInforme::calcular).orEmpty() }
 
-    suspend fun crearProyecto(nombre: String, creador: Usuario): Resultado<String> {
+    suspend fun crearProyecto(nombre: String, creador: Usuario): Resultado<String> = enLaNube {
         if (nombre.isBlank()) return Resultado.Error("Escribe un nombre para el proyecto")
         val maximo = creador.plan.maxProyectos
-        if (maximo != null && proyectoDao.contarCreadosPor(creador.id) >= maximo) {
+        if (maximo != null && contar("SELECT COUNT(*) AS n FROM proyectos WHERE creador_id = ?", creador.id) >= maximo) {
             return Resultado.Error("El plan gratis permite $maximo proyectos. Hazte Premium para crear más.")
         }
         val id = UUID.randomUUID().toString()
-        db.withTransaction {
-            proyectoDao.insertar(ProyectoEntity(id, nombre.trim(), creador.id, plantillaId = null, recompensasActivas = false))
-            proyectoDao.insertarMiembros(listOf(MiembroEntity(id, creador.id)))
-        }
-        return Resultado.Exito(id)
+        nube.ejecutar(
+            Sentencia(
+                "INSERT INTO proyectos (id, nombre, creador_id, plantilla_id, recompensas_activas, creado_en) " +
+                    "VALUES (?, ?, ?, NULL, 0, ?)",
+                id, nombre.trim(), creador.id, hoy()
+            ),
+            Sentencia("INSERT INTO miembros (proyecto_id, usuario_id) VALUES (?, ?)", id, creador.id)
+        )
+        sincronizador.sincronizar()
+        Resultado.Exito(id)
     }
 
-    suspend fun agregarMiembro(proyectoId: String, correo: String): Resultado<Usuario> {
-        val usuario = db.usuarioDao().buscarPorCorreo(correo.trim().lowercase())
-            ?: return Resultado.Error("No hay ningún usuario con ese correo")
-        proyectoDao.insertarMiembros(listOf(MiembroEntity(proyectoId, usuario.id)))
-        return Resultado.Exito(usuario.aModelo())
+    /** Agrega al proyecto al usuario de la nube con ese correo. */
+    suspend fun agregarMiembro(proyectoId: String, correo: String): Resultado<Usuario> = enLaNube {
+        val usuario = nube.consultar<UsuarioRemoto>(
+            "SELECT ${UsuariosNube.COLUMNAS} FROM usuarios WHERE correo = ?", correo.trim().lowercase()
+        ).firstOrNull() ?: return Resultado.Error("No hay ningún usuario con ese correo. Primero tiene que crear su cuenta en la app.")
+        nube.ejecutar("INSERT OR IGNORE INTO miembros (proyecto_id, usuario_id) VALUES (?, ?)", proyectoId, usuario.id)
+        sincronizador.sincronizar()
+        Resultado.Exito(usuario.aEntidad().aModelo())
     }
 
-    suspend fun configurar(proyectoId: String, plantillaId: String?, recompensasActivas: Boolean) =
-        proyectoDao.actualizarConfiguracion(proyectoId, plantillaId, recompensasActivas)
+    suspend fun configurar(proyectoId: String, plantillaId: String?, recompensasActivas: Boolean): Resultado<Unit> = enLaNube {
+        nube.ejecutar(
+            "UPDATE proyectos SET plantilla_id = ?, recompensas_activas = ? WHERE id = ?",
+            plantillaId, recompensasActivas, proyectoId
+        )
+        sincronizador.sincronizar()
+        Resultado.Exito(Unit)
+    }
 
     suspend fun abrirCiclo(
         proyectoId: String,
@@ -62,17 +86,82 @@ class ProyectoRepositorio(private val db: AppDatabase) {
         inicio: LocalDate,
         fin: LocalDate,
         coordinadorId: String
-    ): Resultado<String> {
+    ): Resultado<String> = enLaNube {
         if (meta.isBlank()) return Resultado.Error("Escribe la meta del ciclo")
         if (fin.isBefore(inicio)) return Resultado.Error("La fecha de fin no puede ser antes del inicio")
         val id = UUID.randomUUID().toString()
-        cicloDao.insertar(CicloEntity(id, proyectoId, meta.trim(), inicio, fin, coordinadorId, cerrado = false, metaCumplida = false))
-        return Resultado.Exito(id)
+        nube.ejecutar(
+            "INSERT INTO ciclos (id, proyecto_id, meta, inicio, fin, coordinador_id, cerrado, meta_cumplida) " +
+                "VALUES (?, ?, ?, ?, ?, ?, 0, 0)",
+            id, proyectoId, meta.trim(), inicio, fin, coordinadorId
+        )
+        sincronizador.sincronizar()
+        Resultado.Exito(id)
     }
 
     /** Cierra el ciclo; la meta se cumple si tiene tareas y todas están HECHAS. */
-    suspend fun cerrarCiclo(cicloId: String) {
-        val tareas = db.tareaDao().deCiclo(cicloId)
-        cicloDao.cerrar(cicloId, metaCumplida = tareas.isNotEmpty() && tareas.all { it.estado == EstadoTarea.HECHA })
+    suspend fun cerrarCiclo(cicloId: String): Resultado<Unit> = enLaNube {
+        nube.ejecutar(
+            "UPDATE ciclos SET cerrado = 1, meta_cumplida = " +
+                "(SELECT COUNT(*) > 0 AND SUM(estado <> 'HECHA') = 0 FROM tareas WHERE ciclo_id = ?) WHERE id = ?",
+            cicloId, cicloId
+        )
+        sincronizador.sincronizar()
+        Resultado.Exito(Unit)
     }
+
+    /** Borra el proyecto con todo su contenido. Solo puede hacerlo su creador. */
+    suspend fun borrarProyecto(proyectoId: String, usuarioId: String): Resultado<Unit> = enLaNube {
+        val creadorId = creadorDe(proyectoId) ?: return Resultado.Exito(Unit) // ya no existe
+        if (creadorId != usuarioId) return Resultado.Error("Solo el creador puede borrar el proyecto")
+        val tareas = "SELECT id FROM tareas WHERE ciclo_id IN (SELECT id FROM ciclos WHERE proyecto_id = ?)"
+        val entregas = "SELECT id FROM entregas WHERE tarea_id IN ($tareas)"
+        nube.ejecutar(
+            Sentencia("DELETE FROM archivos WHERE id IN (SELECT archivo_id FROM adjuntos WHERE entrega_id IN ($entregas))", proyectoId),
+            Sentencia("DELETE FROM adjuntos WHERE entrega_id IN ($entregas)", proyectoId),
+            Sentencia("DELETE FROM entregas WHERE tarea_id IN ($tareas)", proyectoId),
+            Sentencia("DELETE FROM votos WHERE tarea_id IN ($tareas)", proyectoId),
+            Sentencia("DELETE FROM tareas WHERE ciclo_id IN (SELECT id FROM ciclos WHERE proyecto_id = ?)", proyectoId),
+            Sentencia("DELETE FROM ciclos WHERE proyecto_id = ?", proyectoId),
+            Sentencia("DELETE FROM miembros WHERE proyecto_id = ?", proyectoId),
+            Sentencia("DELETE FROM proyectos WHERE id = ?", proyectoId)
+        )
+        sincronizador.sincronizar()
+        Resultado.Exito(Unit)
+    }
+
+    /** El usuario deja el proyecto; sus tareas quedan sin responsable. El creador no puede salir. */
+    suspend fun salirDelProyecto(proyectoId: String, usuarioId: String): Resultado<Unit> = enLaNube {
+        val creadorId = creadorDe(proyectoId) ?: return Resultado.Exito(Unit)
+        if (creadorId == usuarioId) {
+            return Resultado.Error("Eres el creador: no puedes salir del proyecto. Si ya no lo necesitan, bórralo.")
+        }
+        nube.ejecutar(*sentenciasParaQuitar(proyectoId, usuarioId))
+        sincronizador.sincronizar()
+        Resultado.Exito(Unit)
+    }
+
+    /** Saca a un miembro: sus tareas sin terminar quedan sin responsable y vuelven a "pendiente". */
+    private fun sentenciasParaQuitar(proyectoId: String, usuarioId: String) = arrayOf(
+        Sentencia(
+            "UPDATE tareas SET responsable_id = NULL, " +
+                "estado = CASE WHEN estado = 'EN_PROGRESO' THEN 'PENDIENTE' ELSE estado END " +
+                "WHERE responsable_id = ? AND ciclo_id IN (SELECT id FROM ciclos WHERE proyecto_id = ?)",
+            usuarioId, proyectoId
+        ),
+        Sentencia("DELETE FROM miembros WHERE proyecto_id = ? AND usuario_id = ?", proyectoId, usuarioId)
+    )
+
+    private suspend fun creadorDe(proyectoId: String): String? =
+        nube.consultar<FilaCreador>("SELECT creador_id AS creadorId FROM proyectos WHERE id = ?", proyectoId)
+            .firstOrNull()?.creadorId
+
+    private suspend fun contar(sql: String, vararg valores: Any?): Int =
+        nube.consultar<Conteo>(sql, *valores).firstOrNull()?.n ?: 0
 }
+
+@Keep
+private data class Conteo(val n: Int)
+
+@Keep
+private data class FilaCreador(val creadorId: String)

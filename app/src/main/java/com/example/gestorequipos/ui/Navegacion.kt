@@ -128,7 +128,9 @@ private fun NavegacionPantallas(avatarViewModel: AvatarViewModel) {
                 onAbrirCiclo = vm::abrirCiclo,
                 onCambiarEstimacion = vm::cambiarEstimacion,
                 onCambiarRecompensas = vm::cambiarRecompensas,
-                onLimpiarError = vm::limpiarError
+                onLimpiarError = vm::limpiarError,
+                onBorrarProyecto = vm::borrarProyecto,
+                onSalirDelProyecto = vm::salirDelProyecto
             )
         }
 

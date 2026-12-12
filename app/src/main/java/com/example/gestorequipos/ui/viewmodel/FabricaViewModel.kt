@@ -24,7 +24,13 @@ object FabricaViewModel {
 
     fun proyecto(proyectoId: String): ViewModelProvider.Factory = viewModelFactory {
         initializer {
-            ProyectoViewModel(proyectoId, contenedor().proyectoRepositorio, contenedor().tareaRepositorio)
+            val contenedor = contenedor()
+            ProyectoViewModel(
+                proyectoId,
+                contenedor.proyectoRepositorio,
+                contenedor.tareaRepositorio,
+                contenedor.sesionRepositorio
+            )
         }
     }
 

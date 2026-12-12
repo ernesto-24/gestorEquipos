@@ -201,7 +201,7 @@ data class EntregaEntity(
     indices = [Index("entregaId")]
 )
 data class AdjuntoEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @PrimaryKey val id: String,
     val entregaId: String,
     val tipo: TipoAdjunto,
     val contenido: String

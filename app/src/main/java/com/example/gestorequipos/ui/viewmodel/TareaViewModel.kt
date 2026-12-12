@@ -45,12 +45,11 @@ class TareaViewModel(
         TareaUiState(tarea, proyecto, usuario, cargando = false, error = error)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TareaUiState())
 
-    fun asignar(usuarioId: String) {
-        viewModelScope.launch { tareaRepositorio.asignar(tareaId, usuarioId) }
-    }
+    fun asignar(usuarioId: String) = ejecutar(alTerminar = {}) { tareaRepositorio.asignar(tareaId, usuarioId) }
 
     fun votar(nivelId: String) {
-        viewModelScope.launch { tareaRepositorio.votar(tareaId, nivelId) }
+        val usuario = estado.value.usuario ?: return
+        ejecutar(alTerminar = {}) { tareaRepositorio.votar(tareaId, usuario.id, nivelId) }
     }
 
     fun entregar(mensaje: String, adjuntos: List<Adjunto>, alTerminar: () -> Unit) {
