@@ -10,11 +10,16 @@ import com.example.gestorequipos.modelo.Ciclo
 import com.example.gestorequipos.modelo.PlantillaPesos
 import com.example.gestorequipos.modelo.Proyecto
 import com.example.gestorequipos.modelo.Usuario
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -36,6 +41,22 @@ data class ProyectoUiState(
     val esCreador: Boolean get() = proyecto != null && proyecto.creador.id == usuario?.id
 }
 
+/** Búsqueda de usuarios en el diálogo "Agregar miembro". */
+data class BusquedaUiState(
+    val texto: String = "",
+    val buscando: Boolean = false,
+    val resultados: List<Usuario> = emptyList(),
+    val error: String? = null
+) {
+    /** true si el texto tiene al menos [MINIMO_LETRAS] letras (sin contar espacios). */
+    val textoSuficiente: Boolean get() = texto.count { !it.isWhitespace() } >= MINIMO_LETRAS
+
+    companion object {
+        const val MINIMO_LETRAS = 2
+    }
+}
+
+@OptIn(FlowPreview::class)
 class ProyectoViewModel(
     private val proyectoId: String,
     private val proyectoRepositorio: ProyectoRepositorio,
@@ -54,8 +75,53 @@ class ProyectoViewModel(
         ProyectoUiState(proyecto, plantillas, usuario, cargando = false, error = error)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProyectoUiState())
 
-    fun agregarMiembro(correo: String, alTerminar: () -> Unit) = ejecutar(alTerminar) {
-        proyectoRepositorio.agregarMiembro(proyectoId, correo)
+    private val _busqueda = MutableStateFlow(BusquedaUiState())
+    val busqueda: StateFlow<BusquedaUiState> = _busqueda.asStateFlow()
+
+    /** Lo que el usuario escribe; se busca 300 ms después de la última tecla. */
+    private val textoBusqueda = MutableStateFlow("")
+
+    init {
+        viewModelScope.launch {
+            // collectLatest cancela la búsqueda anterior: una respuesta vieja nunca pisa a una nueva.
+            textoBusqueda.debounce(300).collectLatest { texto ->
+                if (!BusquedaUiState(texto).textoSuficiente) return@collectLatest
+                val resultado = proyectoRepositorio.buscarUsuarios(proyectoId, texto)
+                _busqueda.update { actual ->
+                    if (actual.texto != texto) return@update actual
+                    when (resultado) {
+                        is Resultado.Exito -> actual.copy(buscando = false, resultados = resultado.dato, error = null)
+                        is Resultado.Error -> actual.copy(buscando = false, resultados = emptyList(), error = resultado.mensaje)
+                    }
+                }
+            }
+        }
+    }
+
+    /** Guarda el texto y, si tiene al menos 2 letras, busca usuarios por nombre o correo. */
+    fun buscarUsuarios(texto: String) {
+        _busqueda.update { actual ->
+            val nuevo = actual.copy(texto = texto, error = null)
+            if (nuevo.textoSuficiente) nuevo.copy(buscando = true) else nuevo.copy(buscando = false, resultados = emptyList())
+        }
+        textoBusqueda.value = texto
+    }
+
+    fun limpiarBusqueda() {
+        _busqueda.value = BusquedaUiState()
+        textoBusqueda.value = ""
+    }
+
+    /** Solo el creador: agrega al proyecto al usuario elegido en la búsqueda. */
+    fun agregarMiembro(usuarioId: String, alTerminar: () -> Unit) {
+        val usuario = estado.value.usuario ?: return
+        ejecutar(alTerminar) { proyectoRepositorio.agregarMiembro(proyectoId, usuarioId, usuario.id) }
+    }
+
+    /** Solo el creador: saca a un miembro del proyecto. */
+    fun quitarMiembro(miembroId: String, alTerminar: () -> Unit) {
+        val usuario = estado.value.usuario ?: return
+        ejecutar(alTerminar) { proyectoRepositorio.quitarMiembro(proyectoId, miembroId, usuario.id) }
     }
 
     fun crearTarea(titulo: String, fechaLimite: String, alTerminar: () -> Unit) {

@@ -56,6 +56,21 @@ class UsuariosNube(private val nube: BaseDatosNube) {
     suspend fun buscar(id: String): UsuarioRemoto? =
         nube.consultar<UsuarioRemoto>("SELECT $COLUMNAS FROM usuarios WHERE id = ?", id).firstOrNull()
 
+    /**
+     * Usuarios cuyo nombre o correo contiene [texto] y que todavía no son miembros del proyecto
+     * (como "agregar amigos"). Ordenados por nombre, como mucho 20.
+     */
+    suspend fun buscar(texto: String, proyectoId: String): List<UsuarioRemoto> {
+        val patron = patronLike(texto)
+        return nube.consultar<UsuarioRemoto>(
+            "SELECT $COLUMNAS FROM usuarios " +
+                "WHERE (nombre LIKE ? ESCAPE '\\' OR correo LIKE ? ESCAPE '\\') " +
+                "AND id NOT IN (SELECT usuario_id FROM miembros WHERE proyecto_id = ?) " +
+                "ORDER BY nombre COLLATE NOCASE LIMIT 20",
+            patron, patron, proyectoId
+        )
+    }
+
     suspend fun cambiarPlan(id: String, plan: TipoPlan) =
         nube.ejecutar("UPDATE usuarios SET plan = ? WHERE id = ?", plan, id)
 
@@ -64,5 +79,17 @@ class UsuariosNube(private val nube: BaseDatosNube) {
 
     companion object {
         const val COLUMNAS = "id, nombre, correo, plan, estilo_avatar"
+
+        /**
+         * Patrón de LIKE que busca [texto] en cualquier parte: recorta espacios y escapa
+         * `\`, `%` y `_` (con `ESCAPE '\'`), así buscar "50%" no trae a todos.
+         */
+        fun patronLike(texto: String): String {
+            val escapado = texto.trim()
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            return "%$escapado%"
+        }
     }
 }

@@ -115,8 +115,10 @@ private fun NavegacionPantallas(avatarViewModel: AvatarViewModel) {
             val id = proyectoId!!
             val vm: ProyectoViewModel = viewModel(key = "proyecto-$id", factory = FabricaViewModel.proyecto(id))
             val estado by vm.estado.collectAsStateWithLifecycle()
+            val busqueda by vm.busqueda.collectAsStateWithLifecycle()
             ProyectoScreen(
                 estado = estado,
+                busqueda = busqueda,
                 onVolver = volver,
                 onAbrirTarea = { idTarea ->
                     tareaId = idTarea
@@ -124,6 +126,9 @@ private fun NavegacionPantallas(avatarViewModel: AvatarViewModel) {
                 },
                 onCerrarCiclo = { pantallaActual = Pantalla.CIERRE_CICLO },
                 onAgregarMiembro = vm::agregarMiembro,
+                onBuscarUsuarios = vm::buscarUsuarios,
+                onLimpiarBusqueda = vm::limpiarBusqueda,
+                onQuitarMiembro = vm::quitarMiembro,
                 onCrearTarea = vm::crearTarea,
                 onAbrirCiclo = vm::abrirCiclo,
                 onCambiarEstimacion = vm::cambiarEstimacion,

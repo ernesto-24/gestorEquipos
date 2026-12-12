@@ -37,7 +37,7 @@ class ContenedorApp(context: Context) {
         alcance = alcance
     )
 
-    val proyectoRepositorio = ProyectoRepositorio(baseDatos, ClienteSQLiteCloud.nube, sincronizador)
+    val proyectoRepositorio = ProyectoRepositorio(baseDatos, ClienteSQLiteCloud.nube, sincronizador, usuariosNube)
     val tareaRepositorio = TareaRepositorio(baseDatos, ClienteSQLiteCloud.nube, sincronizador)
     val avatarRepositorio = AvatarRepositorio(
         baseDatos.avatarDao(),
