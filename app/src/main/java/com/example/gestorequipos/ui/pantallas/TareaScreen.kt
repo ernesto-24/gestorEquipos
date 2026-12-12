@@ -106,7 +106,15 @@ fun TareaScreen(
             contentPadding = PaddingValues(Espaciado.pantalla),
             verticalArrangement = Arrangement.spacedBy(Espaciado.entreElementos)
         ) {
-            item { TarjetaDatosTarea(tarea, miembros, onAsignar) }
+            item {
+                TarjetaDatosTarea(
+                    tarea = tarea,
+                    miembros = miembros,
+                    puedeAsignar = estado.puedeAsignar,
+                    coordinador = estado.ciclo?.coordinador,
+                    onAsignar = onAsignar
+                )
+            }
             if (plantilla != null) {
                 item {
                     SeccionVotacion(
@@ -160,8 +168,18 @@ fun TareaScreen(
     )
 }
 
+/**
+ * Datos de la tarea. Solo el coordinador del ciclo ([puedeAsignar]) ve el menú para elegir responsable;
+ * a los demás, si la tarea no tiene responsable, se les dice quién la asigna.
+ */
 @Composable
-private fun TarjetaDatosTarea(tarea: Tarea, miembros: List<Usuario>, onAsignar: (String) -> Unit) {
+private fun TarjetaDatosTarea(
+    tarea: Tarea,
+    miembros: List<Usuario>,
+    puedeAsignar: Boolean,
+    coordinador: Usuario?,
+    onAsignar: (String) -> Unit
+) {
     Tarjeta(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(Espaciado.pantalla), verticalArrangement = Arrangement.spacedBy(Espaciado.pequeno)) {
             Text(tarea.titulo, style = MaterialTheme.typography.titleLarge)
@@ -184,7 +202,20 @@ private fun TarjetaDatosTarea(tarea: Tarea, miembros: List<Usuario>, onAsignar: 
                         .weight(1f)
                         .padding(horizontal = if (tarea.responsable != null) Espaciado.pequeno else 0.dp)
                 )
-                MenuDeMiembros(textoBoton = "Asignar", miembros = miembros, onElegir = { onAsignar(it.id) })
+                if (puedeAsignar) {
+                    MenuDeMiembros(
+                        textoBoton = if (tarea.responsable == null) "Asignar" else "Cambiar responsable",
+                        miembros = miembros,
+                        onElegir = { onAsignar(it.id) }
+                    )
+                }
+            }
+            if (!puedeAsignar && tarea.responsable == null && coordinador != null) {
+                Text(
+                    "La asigna el coordinador del ciclo (${coordinador.nombre}).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

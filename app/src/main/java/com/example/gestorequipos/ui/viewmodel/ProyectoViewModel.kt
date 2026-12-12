@@ -37,6 +37,9 @@ data class ProyectoUiState(
 
     /** true si el usuario creó el proyecto. */
     val esCreador: Boolean get() = proyecto != null && proyecto.creador.id == usuario?.id
+
+    /** true si el usuario coordina el ciclo abierto: crea las tareas, las reparte y cierra el ciclo. */
+    val esCoordinador: Boolean get() = cicloActual?.let { !it.cerrado && it.coordinador.id == usuario?.id } ?: false
 }
 
 /** Búsqueda de usuarios en el diálogo "Agregar miembro". */
@@ -122,10 +125,12 @@ class ProyectoViewModel(
         ejecutar(alTerminar) { proyectoRepositorio.quitarMiembro(proyectoId, miembroId, usuario.id) }
     }
 
-    fun crearTarea(titulo: String, fechaLimite: String, alTerminar: () -> Unit) {
+    /** Crea una tarea en el ciclo actual (solo el coordinador); el responsable es opcional. */
+    fun crearTarea(titulo: String, fechaLimite: String, responsableId: String?, alTerminar: () -> Unit) {
+        val usuario = estado.value.usuario ?: return
         val ciclo = estado.value.cicloActual ?: return mostrarError("Primero abre un ciclo")
         val fecha = leerFecha(fechaLimite) ?: return mostrarError("La fecha límite debe tener el formato dd/mm/aaaa")
-        ejecutar(alTerminar) { tareaRepositorio.crearTarea(ciclo.id, titulo, fecha) }
+        ejecutar(alTerminar) { tareaRepositorio.crearTarea(ciclo.id, titulo, fecha, responsableId, usuario.id) }
     }
 
     /** Solo el creador: abre un ciclo nuevo. */
