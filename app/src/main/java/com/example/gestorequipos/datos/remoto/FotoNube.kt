@@ -17,7 +17,12 @@ data class ProyectoRemoto(
 data class MiembroRemoto(val proyectoId: String, val usuarioId: String)
 
 @Keep
-data class PlantillaRemota(val id: String, val nombre: String, val creadorId: String?)
+data class PlantillaRemota(
+    val id: String,
+    val nombre: String,
+    val creadorId: String?,
+    val creadorNombre: String? = null
+)
 
 @Keep
 data class NivelRemoto(
@@ -113,7 +118,8 @@ data class FotoNube(
                         UNION SELECT responsable_id FROM tar
                         UNION SELECT autor_id FROM ent
                         UNION SELECT revisor_id FROM ent)),
-                'plantillas', (SELECT json_group_array(json_object('id', id, 'nombre', nombre, 'creadorId', creador_id))
+                'plantillas', (SELECT json_group_array(json_object('id', id, 'nombre', nombre, 'creadorId', creador_id,
+                    'creadorNombre', (SELECT nombre FROM usuarios u WHERE u.id = plantillas.creador_id)))
                     FROM plantillas),
                 'niveles', (SELECT json_group_array(json_object('id', id, 'plantillaId', plantilla_id, 'etiqueta', etiqueta,
                     'valor', valor, 'orden', orden)) FROM niveles_peso),

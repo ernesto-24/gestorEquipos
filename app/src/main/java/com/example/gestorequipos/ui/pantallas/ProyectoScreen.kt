@@ -3,6 +3,7 @@ package com.example.gestorequipos.ui.pantallas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -27,6 +28,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -45,11 +47,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.gestorequipos.datos.DatosEjemplo
 import com.example.gestorequipos.modelo.Ciclo
+import com.example.gestorequipos.modelo.PlantillaPesos
 import com.example.gestorequipos.modelo.Proyecto
+import com.example.gestorequipos.modelo.ReglasPlantillas
 import com.example.gestorequipos.modelo.Tarea
 import com.example.gestorequipos.modelo.Usuario
 import com.example.gestorequipos.ui.AvatarUsuario
@@ -73,7 +78,10 @@ import com.example.gestorequipos.ui.viewmodel.BusquedaUiState
 import com.example.gestorequipos.ui.viewmodel.ProyectoUiState
 import java.time.LocalDate
 
-private enum class DialogoProyecto { MIEMBRO, QUITAR_MIEMBRO, TAREA, CICLO, BORRAR, SALIR }
+private enum class DialogoProyecto {
+    MIEMBRO, QUITAR_MIEMBRO, TAREA, CICLO, BORRAR, SALIR,
+    ELEGIR_PLANTILLA, CONFIRMAR_PLANTILLA, PLANTILLAS, BORRAR_PLANTILLA, NUEVA_PLANTILLA
+}
 
 @Composable
 fun ProyectoScreen(
@@ -93,17 +101,26 @@ fun ProyectoScreen(
     onLimpiarError: () -> Unit,
     onCambiarCoordinador: (coordinadorId: String) -> Unit = {},
     onBorrarProyecto: (alTerminar: () -> Unit) -> Unit = {},
-    onSalirDelProyecto: (alTerminar: () -> Unit) -> Unit = {}
+    onSalirDelProyecto: (alTerminar: () -> Unit) -> Unit = {},
+    onCrearPlantilla: (nombre: String, filas: List<Pair<String, String>>, alTerminar: () -> Unit) -> Unit = { _, _, _ -> },
+    onBorrarPlantilla: (plantillaId: String) -> Unit = {},
+    onElegirPlantilla: (plantillaId: String, alTerminar: () -> Unit) -> Unit = { _, _ -> }
 ) {
     val proyecto = estado.proyecto
     val cicloActual = estado.cicloActual
     var dialogo by rememberSaveable { mutableStateOf<DialogoProyecto?>(null) }
     // Id del miembro que se va a quitar (se confirma en un diálogo).
     var miembroAQuitarId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Id de la plantilla que se va a usar o a borrar (se confirma en un diálogo).
+    var plantillaElegidaId by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val cerrarDialogo = {
         dialogo = null
         onLimpiarError()
+    }
+    val abrirDialogo = { nuevo: DialogoProyecto ->
+        onLimpiarError()
+        dialogo = nuevo
     }
 
     Scaffold(
@@ -153,7 +170,14 @@ fun ProyectoScreen(
                 )
             }
             item {
-                InterruptoresDelProyecto(proyecto, editable = estado.esCreador, onCambiarEstimacion, onCambiarRecompensas)
+                InterruptoresDelProyecto(
+                    proyecto = proyecto,
+                    editable = estado.esCreador,
+                    onCambiarEstimacion = onCambiarEstimacion,
+                    onCambiarRecompensas = onCambiarRecompensas,
+                    onCambiarPlantilla = { abrirDialogo(DialogoProyecto.ELEGIR_PLANTILLA) },
+                    onVerPlantillas = { abrirDialogo(DialogoProyecto.PLANTILLAS) }
+                )
             }
             if (cicloActual == null) {
                 item {
@@ -269,6 +293,70 @@ fun ProyectoScreen(
         ) {
             Text("Dejarás de ver este proyecto y tus tareas quedarán sin responsable. Para volver, alguien tendrá que agregarte otra vez.")
         }
+        DialogoProyecto.ELEGIR_PLANTILLA -> DialogoElegirPlantilla(
+            plantillas = estado.plantillas,
+            actualId = proyecto?.plantilla?.id,
+            error = estado.error,
+            onElegir = { plantilla ->
+                plantillaElegidaId = plantilla.id
+                abrirDialogo(DialogoProyecto.CONFIRMAR_PLANTILLA)
+            },
+            onCerrar = cerrarDialogo
+        )
+        DialogoProyecto.CONFIRMAR_PLANTILLA -> {
+            val plantilla = estado.plantillas.find { it.id == plantillaElegidaId }
+            if (plantilla == null) {
+                LaunchedEffect(Unit) { abrirDialogo(DialogoProyecto.ELEGIR_PLANTILLA) }
+            } else {
+                DialogoSimple(
+                    titulo = "¿Usar «${plantilla.nombre}»?",
+                    textoConfirmar = "Usar",
+                    onCerrar = { abrirDialogo(DialogoProyecto.ELEGIR_PLANTILLA) },
+                    onConfirmar = { onElegirPlantilla(plantilla.id, cerrarDialogo) },
+                    error = estado.error
+                ) {
+                    Text("Los votos de peso hechos con la plantilla actual dejarán de contar: cada uno tendrá que volver a votar.")
+                }
+            }
+        }
+        DialogoProyecto.PLANTILLAS -> DialogoPlantillas(
+            plantillas = estado.plantillas,
+            actualId = proyecto?.plantilla?.id,
+            usuarioId = estado.usuario?.id,
+            error = estado.error,
+            onBorrar = { plantilla ->
+                plantillaElegidaId = plantilla.id
+                abrirDialogo(DialogoProyecto.BORRAR_PLANTILLA)
+            },
+            onNueva = { abrirDialogo(DialogoProyecto.NUEVA_PLANTILLA) },
+            onCerrar = cerrarDialogo
+        )
+        DialogoProyecto.BORRAR_PLANTILLA -> {
+            val plantilla = estado.plantillas.find { it.id == plantillaElegidaId }
+            if (plantilla == null) {
+                LaunchedEffect(Unit) { abrirDialogo(DialogoProyecto.PLANTILLAS) }
+            } else {
+                DialogoSimple(
+                    titulo = "¿Borrar «${plantilla.nombre}»?",
+                    textoConfirmar = "Borrar",
+                    onCerrar = { abrirDialogo(DialogoProyecto.PLANTILLAS) },
+                    // Se vuelve a la lista: si la nube no deja borrarla, el error se ve ahí.
+                    onConfirmar = {
+                        abrirDialogo(DialogoProyecto.PLANTILLAS)
+                        onBorrarPlantilla(plantilla.id)
+                    }
+                ) {
+                    Text("Se borrará para todos. Solo se puede si ningún proyecto la usa.")
+                }
+            }
+        }
+        DialogoProyecto.NUEVA_PLANTILLA -> DialogoNuevaPlantilla(
+            error = estado.error,
+            onCrear = { nombre, filas ->
+                onCrearPlantilla(nombre, filas) { abrirDialogo(DialogoProyecto.PLANTILLAS) }
+            },
+            onCerrar = { abrirDialogo(DialogoProyecto.PLANTILLAS) }
+        )
         null -> Unit
     }
 
@@ -335,7 +423,9 @@ private fun InterruptoresDelProyecto(
     proyecto: Proyecto,
     editable: Boolean,
     onCambiarEstimacion: (Boolean) -> Unit,
-    onCambiarRecompensas: (Boolean) -> Unit
+    onCambiarRecompensas: (Boolean) -> Unit,
+    onCambiarPlantilla: () -> Unit,
+    onVerPlantillas: () -> Unit
 ) {
     Tarjeta(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -343,6 +433,21 @@ private fun InterruptoresDelProyecto(
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             FilaInterruptor("Estimación de pesos", proyecto.plantilla != null, editable, onCambiar = onCambiarEstimacion)
+            val plantilla = proyecto.plantilla
+            if (plantilla != null) {
+                Text("Plantilla: ${plantilla.nombre}", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    ReglasPlantillas.resumen(plantilla),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(Espaciado.pequeno)) {
+                if (editable && plantilla != null) {
+                    TextButton(onClick = onCambiarPlantilla) { Text("Cambiar plantilla") }
+                }
+                TextButton(onClick = onVerPlantillas) { Text("Ver plantillas") }
+            }
             FilaInterruptor("Recompensas", proyecto.recompensasActivas, editable, onCambiar = onCambiarRecompensas)
             if (!editable) {
                 Text(
@@ -625,6 +730,174 @@ private fun DialogoNuevoCiclo(
             textoBoton = coordinadorElegido?.nombre ?: "Elegir coordinador",
             miembros = miembros,
             onElegir = { coordinadorElegido = it }
+        )
+    }
+}
+
+/** El creador toca una plantilla distinta de la actual para usarla en el proyecto. */
+@Composable
+private fun DialogoElegirPlantilla(
+    plantillas: List<PlantillaPesos>,
+    actualId: String?,
+    error: String?,
+    onElegir: (PlantillaPesos) -> Unit,
+    onCerrar: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onCerrar,
+        title = { Text("Cambiar plantilla") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Espaciado.pequeno)
+            ) {
+                plantillas.forEach { plantilla ->
+                    DatosDePlantilla(
+                        plantilla = plantilla,
+                        esActual = plantilla.id == actualId,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = plantilla.id != actualId) { onElegir(plantilla) }
+                            .padding(vertical = Espaciado.pequeno)
+                    )
+                }
+                if (error != null) TarjetaError(error)
+            }
+        },
+        confirmButton = { TextButton(onClick = onCerrar) { Text("Cancelar") } }
+    )
+}
+
+/** Todas las plantillas; quien creó una puede borrarla. */
+@Composable
+private fun DialogoPlantillas(
+    plantillas: List<PlantillaPesos>,
+    actualId: String?,
+    usuarioId: String?,
+    error: String?,
+    onBorrar: (PlantillaPesos) -> Unit,
+    onNueva: () -> Unit,
+    onCerrar: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onCerrar,
+        title = { Text("Plantillas de peso") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Espaciado.entreElementos)
+            ) {
+                // Arriba, para que se vea aunque la lista sea larga.
+                if (error != null) TarjetaError(error)
+                plantillas.forEach { plantilla ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        DatosDePlantilla(plantilla, plantilla.id == actualId, Modifier.weight(1f))
+                        if (usuarioId != null && plantilla.creadorId == usuarioId) {
+                            IconButton(onClick = { onBorrar(plantilla) }) {
+                                Icon(Icons.Default.Close, contentDescription = "Borrar ${plantilla.nombre}")
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onNueva) { Text("Nueva plantilla") } },
+        dismissButton = { TextButton(onClick = onCerrar) { Text("Cerrar") } }
+    )
+}
+
+@Composable
+private fun DatosDePlantilla(plantilla: PlantillaPesos, esActual: Boolean, modifier: Modifier = Modifier) {
+    Column(modifier = modifier) {
+        Text(
+            text = if (esActual) "${plantilla.nombre} (actual)" else plantilla.nombre,
+            style = MaterialTheme.typography.titleSmall,
+            color = if (esActual) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+        )
+        Text(ReglasPlantillas.resumen(plantilla), style = MaterialTheme.typography.bodySmall)
+        Text(
+            text = if (plantilla.esDeLaApp) "de la app" else "de ${plantilla.creadorNombre ?: "un usuario"}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+/** Nombre y filas de niveles. El scroll lo pone [DialogoSimple]. */
+@Composable
+private fun DialogoNuevaPlantilla(
+    error: String?,
+    onCrear: (nombre: String, filas: List<Pair<String, String>>) -> Unit,
+    onCerrar: () -> Unit
+) {
+    var nombre by rememberSaveable { mutableStateOf("") }
+    // ArrayList para que se puedan guardar al girar el teléfono.
+    var etiquetas by rememberSaveable { mutableStateOf(arrayListOf("", "", "")) }
+    var valores by rememberSaveable { mutableStateOf(arrayListOf("", "", "")) }
+
+    DialogoSimple(
+        titulo = "Nueva plantilla",
+        textoConfirmar = "Crear",
+        onCerrar = onCerrar,
+        onConfirmar = { onCrear(nombre, etiquetas.zip(valores)) },
+        error = error
+    ) {
+        CampoDeTexto("Nombre", nombre, onCambiar = { nombre = it })
+        etiquetas.indices.forEach { i ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Espaciado.pequeno)
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    CampoDeTexto("Etiqueta", etiquetas[i], onCambiar = { texto ->
+                        etiquetas = ArrayList(etiquetas).also { it[i] = texto }
+                    })
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    CampoDeTexto("Valor", valores[i], onCambiar = { texto ->
+                        valores = ArrayList(valores).also { it[i] = texto }
+                    }, teclado = KeyboardType.Number)
+                }
+                IconButton(
+                    onClick = {
+                        etiquetas = ArrayList(etiquetas).also { it.removeAt(i) }
+                        valores = ArrayList(valores).also { it.removeAt(i) }
+                    },
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(Icons.Default.Close, contentDescription = "Quitar el nivel ${i + 1}")
+                }
+            }
+        }
+        TextButton(
+            onClick = {
+                etiquetas = ArrayList(etiquetas).also { it.add("") }
+                valores = ArrayList(valores).also { it.add("") }
+            },
+            enabled = etiquetas.size < ReglasPlantillas.MAXIMO_NIVELES
+        ) {
+            Text("+ Nivel")
+        }
+        Text(
+            "Entre 2 y 8 niveles. El valor es un número del 1 al 100; se ordenan de menor a mayor.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@VistaPreviaClaroOscuro
+@Composable
+private fun VistaPreviaDialogoPlantillas() {
+    GestorEquiposTheme {
+        DialogoPlantillas(
+            plantillas = listOf(DatosEjemplo.plantillaTallas, DatosEjemplo.plantillaFibonacci),
+            actualId = DatosEjemplo.plantillaTallas.id,
+            usuarioId = DatosEjemplo.ernesto.id,
+            error = null,
+            onBorrar = {},
+            onNueva = {},
+            onCerrar = {}
         )
     }
 }

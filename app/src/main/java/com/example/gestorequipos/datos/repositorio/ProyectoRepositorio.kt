@@ -6,8 +6,10 @@ import com.example.gestorequipos.datos.remoto.BaseDatosNube
 import com.example.gestorequipos.datos.remoto.Sentencia
 import com.example.gestorequipos.datos.remoto.UsuariosNube
 import com.example.gestorequipos.modelo.InformeContribucion
+import com.example.gestorequipos.modelo.NivelNuevo
 import com.example.gestorequipos.modelo.PlantillaPesos
 import com.example.gestorequipos.modelo.Proyecto
+import com.example.gestorequipos.modelo.ReglasPlantillas
 import com.example.gestorequipos.modelo.Usuario
 import com.example.gestorequipos.modelo.ValidacionFechas
 import kotlinx.coroutines.flow.Flow
@@ -97,9 +99,55 @@ class ProyectoRepositorio(
         if (creadorDe(proyectoId) != solicitanteId) {
             return Resultado.Error("Solo el creador puede cambiar la configuración del proyecto")
         }
+        if (plantillaId != null && contar("SELECT COUNT(*) AS n FROM plantillas WHERE id = ?", plantillaId) == 0) {
+            return Resultado.Error("La plantilla ya no existe")
+        }
         nube.ejecutar(
             "UPDATE proyectos SET plantilla_id = ?, recompensas_activas = ? WHERE id = ?",
             plantillaId, recompensasActivas, proyectoId
+        )
+        sincronizador.sincronizar()
+        Resultado.Exito(Unit)
+    }
+
+    /** Crea una plantilla global de pesos. Puede hacerlo cualquier usuario. */
+    suspend fun crearPlantilla(nombre: String, niveles: List<NivelNuevo>, creadorId: String): Resultado<String> = enLaNube {
+        ReglasPlantillas.validar(nombre, niveles)?.let { return Resultado.Error(it) }
+        val nombreLimpio = nombre.trim()
+        // Se compara aquí porque lower() de SQLite no convierte letras como «Á» o «Ñ».
+        val nombres = nube.consultar<FilaNombre>("SELECT nombre FROM plantillas")
+        if (nombres.any { it.nombre.trim().equals(nombreLimpio, ignoreCase = true) }) {
+            return Resultado.Error("Ya existe una plantilla con ese nombre")
+        }
+        val id = UUID.randomUUID().toString()
+        val sentencias = mutableListOf(
+            Sentencia("INSERT INTO plantillas (id, nombre, creador_id) VALUES (?, ?, ?)", id, nombreLimpio, creadorId)
+        )
+        ReglasPlantillas.ordenar(niveles).forEachIndexed { orden, nivel ->
+            sentencias += Sentencia(
+                "INSERT INTO niveles_peso (id, plantilla_id, etiqueta, valor, orden) VALUES (?, ?, ?, ?, ?)",
+                UUID.randomUUID().toString(), id, nivel.etiqueta, nivel.valor, orden
+            )
+        }
+        nube.ejecutar(*sentencias.toTypedArray())
+        sincronizador.sincronizar()
+        Resultado.Exito(id)
+    }
+
+    /** Borra una plantilla que ningún proyecto use. Solo puede hacerlo quien la creó. */
+    suspend fun borrarPlantilla(plantillaId: String, solicitanteId: String): Resultado<Unit> = enLaNube {
+        val plantilla = nube.consultar<FilaCreadorPlantilla>(
+            "SELECT creador_id AS creadorId FROM plantillas WHERE id = ?", plantillaId
+        ).firstOrNull() ?: return Resultado.Exito(Unit) // ya no existe
+        if (plantilla.creadorId == null) return Resultado.Error("Las plantillas de la app no se pueden borrar")
+        if (plantilla.creadorId != solicitanteId) return Resultado.Error("Solo quien creó la plantilla puede borrarla")
+        if (contar("SELECT COUNT(*) AS n FROM proyectos WHERE plantilla_id = ?", plantillaId) > 0) {
+            return Resultado.Error("Algún proyecto usa esta plantilla: no se puede borrar")
+        }
+        nube.ejecutar(
+            Sentencia("DELETE FROM votos WHERE nivel_id IN (SELECT id FROM niveles_peso WHERE plantilla_id = ?)", plantillaId),
+            Sentencia("DELETE FROM niveles_peso WHERE plantilla_id = ?", plantillaId),
+            Sentencia("DELETE FROM plantillas WHERE id = ?", plantillaId)
         )
         sincronizador.sincronizar()
         Resultado.Exito(Unit)
@@ -234,6 +282,12 @@ private data class Conteo(val n: Int)
 
 @Keep
 private data class FilaCreador(val creadorId: String)
+
+@Keep
+private data class FilaNombre(val nombre: String)
+
+@Keep
+private data class FilaCreadorPlantilla(val creadorId: String?)
 
 @Keep
 private data class FilaCiclo(val proyectoId: String, val creadorId: String, val cerrado: Int)

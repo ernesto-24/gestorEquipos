@@ -49,11 +49,19 @@ data class NivelPeso(
     val valor: Int
 )
 
+/** Plantilla global de niveles. [creadorId] es null en las plantillas de la app. */
 data class PlantillaPesos(
     val id: String,
     val nombre: String,
-    val niveles: List<NivelPeso>
-)
+    val niveles: List<NivelPeso>,
+    val creadorId: String? = null,
+    val creadorNombre: String? = null
+) {
+    val esDeLaApp: Boolean get() = creadorId == null
+}
+
+/** Un nivel de una plantilla que todavía no se guardó. */
+data class NivelNuevo(val etiqueta: String, val valor: Int)
 
 /** ARCHIVO: contenido = nombre del archivo; ENLACE: contenido = URL; NOTA: contenido = texto. */
 enum class TipoAdjunto { ARCHIVO, ENLACE, NOTA }

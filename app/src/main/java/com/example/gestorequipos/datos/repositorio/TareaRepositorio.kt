@@ -91,6 +91,17 @@ class TareaRepositorio(
 
     /** Un voto por persona: si ya votó, se cambia su voto. El peso de la tarea es el nivel más votado. */
     suspend fun votar(tareaId: String, usuarioId: String, nivelId: String): Resultado<Unit> = enLaNube {
+        val nivelValido = nube.consultar<ConteoNiveles>(
+            "SELECT COUNT(*) AS n FROM tareas t " +
+                "JOIN ciclos c ON c.id = t.ciclo_id " +
+                "JOIN proyectos p ON p.id = c.proyecto_id " +
+                "JOIN niveles_peso n ON n.plantilla_id = p.plantilla_id " +
+                "WHERE t.id = ? AND n.id = ?",
+            tareaId, nivelId
+        ).firstOrNull()?.n ?: 0
+        if (nivelValido == 0) {
+            return Resultado.Error("Ese nivel no es de la plantilla del proyecto (quizá la cambiaron: vuelve a intentarlo)")
+        }
         nube.ejecutar(
             "INSERT INTO votos (tarea_id, usuario_id, nivel_id) VALUES (?, ?, ?) " +
                 "ON CONFLICT (tarea_id, usuario_id) DO UPDATE SET nivel_id = excluded.nivel_id",
@@ -243,5 +254,8 @@ private data class FilaEntrega(val tareaId: String, val autorId: String)
 
 @Keep
 private data class ConteoMiembros(val n: Int)
+
+@Keep
+private data class ConteoNiveles(val n: Int)
 
 private const val RESPONSABLE_NO_MIEMBRO = "El responsable tiene que ser miembro del proyecto"

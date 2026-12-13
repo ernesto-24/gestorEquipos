@@ -109,7 +109,7 @@ fun FotoNube.aCopiaLocal(): CopiaLocal {
 
     return CopiaLocal(
         usuarios = usuariosLocales + eliminados,
-        plantillas = plantillas.map { PlantillaEntity(it.id, it.nombre) },
+        plantillas = plantillas.map { PlantillaEntity(it.id, it.nombre, it.creadorId, it.creadorNombre) },
         niveles = niveles.map { NivelPesoEntity(it.id, it.plantillaId, it.etiqueta, it.valor, it.orden) },
         proyectos = proyectosLocales,
         miembros = miembrosLocales,
