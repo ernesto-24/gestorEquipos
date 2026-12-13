@@ -7,8 +7,10 @@ import com.example.gestorequipos.datos.repositorio.Resultado
 import com.example.gestorequipos.datos.repositorio.SesionRepositorio
 import com.example.gestorequipos.datos.repositorio.TareaRepositorio
 import com.example.gestorequipos.modelo.Ciclo
+import com.example.gestorequipos.modelo.NivelNuevo
 import com.example.gestorequipos.modelo.PlantillaPesos
 import com.example.gestorequipos.modelo.Proyecto
+import com.example.gestorequipos.modelo.ReglasPlantillas
 import com.example.gestorequipos.modelo.Usuario
 import com.example.gestorequipos.modelo.ValidacionFechas
 import kotlinx.coroutines.FlowPreview
@@ -150,16 +152,48 @@ class ProyectoViewModel(
         ejecutar(alTerminar = {}) { proyectoRepositorio.cambiarCoordinador(ciclo.id, coordinadorId, usuario.id) }
     }
 
-    /** Activar la estimación usa la primera plantilla de pesos disponible. */
+    /** Al activar la estimación sin plantilla se usa la de la app (o, si no hay, la primera). */
     fun cambiarEstimacion(activa: Boolean) {
         val proyecto = estado.value.proyecto ?: return
         val usuario = estado.value.usuario ?: return
         val plantillaId = if (activa) {
-            estado.value.plantillas.firstOrNull()?.id ?: return mostrarError("No hay plantillas de pesos")
+            val plantillas = estado.value.plantillas
+            proyecto.plantilla?.id
+                ?: (plantillas.firstOrNull { it.esDeLaApp } ?: plantillas.firstOrNull())?.id
+                ?: return mostrarError("No hay plantillas de pesos")
         } else {
             null
         }
         ejecutar(alTerminar = {}) { proyectoRepositorio.configurar(proyectoId, plantillaId, proyecto.recompensasActivas, usuario.id) }
+    }
+
+    /** Solo el creador: cambia la plantilla de pesos del proyecto. */
+    fun elegirPlantilla(plantillaId: String, alTerminar: () -> Unit) {
+        val proyecto = estado.value.proyecto ?: return
+        val usuario = estado.value.usuario ?: return
+        ejecutar(alTerminar) { proyectoRepositorio.configurar(proyectoId, plantillaId, proyecto.recompensasActivas, usuario.id) }
+    }
+
+    /** Crea una plantilla; [filas] son (etiqueta, valor) tal como se escribieron. */
+    fun crearPlantilla(nombre: String, filas: List<Pair<String, String>>, alTerminar: () -> Unit) {
+        val usuario = estado.value.usuario ?: return
+        limpiarError()
+        val niveles = filas
+            .filterNot { (etiqueta, valor) -> etiqueta.isBlank() && valor.isBlank() }
+            .map { (etiqueta, valor) ->
+                val numero = ReglasPlantillas.leerValor(valor) ?: return mostrarError(
+                    "El valor de «${etiqueta.trim()}» debe ser un número entero del 1 al 100"
+                )
+                NivelNuevo(etiqueta, numero)
+            }
+        ejecutar(alTerminar) { proyectoRepositorio.crearPlantilla(nombre, niveles, usuario.id) }
+    }
+
+    /** Borra una plantilla creada por el usuario de la sesión. */
+    fun borrarPlantilla(plantillaId: String) {
+        val usuario = estado.value.usuario ?: return
+        limpiarError()
+        ejecutar(alTerminar = {}) { proyectoRepositorio.borrarPlantilla(plantillaId, usuario.id) }
     }
 
     fun cambiarRecompensas(activas: Boolean) {

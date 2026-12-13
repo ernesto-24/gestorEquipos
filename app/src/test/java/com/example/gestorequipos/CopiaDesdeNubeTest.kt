@@ -105,6 +105,22 @@ class CopiaDesdeNubeTest {
         assertEquals(TipoAdjunto.NOTA, adjuntos.getValue("a3").tipo)
     }
 
+    @Test
+    fun lasPlantillasConservanQuienLasCreo() {
+        val copia = fotoVacia().copy(
+            plantillas = listOf(
+                PlantillaRemota("pl1", "Tallas", null),
+                PlantillaRemota("pl2", "Fibonacci", "u1", "Ana")
+            )
+        ).aCopiaLocal()
+        val plantillas = copia.plantillas.associateBy { it.id }
+
+        assertEquals("u1", plantillas.getValue("pl2").creadorId)
+        assertEquals("Ana", plantillas.getValue("pl2").creadorNombre)
+        assertNull(plantillas.getValue("pl1").creadorId)
+        assertNull(plantillas.getValue("pl1").creadorNombre)
+    }
+
     private fun fotoVacia() = FotoNube(
         proyectos = emptyList(), miembros = emptyList(), usuarios = emptyList(), plantillas = emptyList(),
         niveles = emptyList(), ciclos = emptyList(), tareas = emptyList(), votos = emptyList(),

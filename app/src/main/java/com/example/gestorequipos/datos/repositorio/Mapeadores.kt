@@ -29,7 +29,9 @@ fun NivelPesoEntity.aModelo() = NivelPeso(id, etiqueta, valor)
 fun PlantillaConNiveles.aModelo() = PlantillaPesos(
     id = plantilla.id,
     nombre = plantilla.nombre,
-    niveles = niveles.sortedBy { it.orden }.map { it.aModelo() }
+    niveles = niveles.sortedBy { it.orden }.map { it.aModelo() },
+    creadorId = plantilla.creadorId,
+    creadorNombre = plantilla.creadorNombre
 )
 
 fun AdjuntoEntity.aModelo() = Adjunto(tipo, contenido, archivoId)

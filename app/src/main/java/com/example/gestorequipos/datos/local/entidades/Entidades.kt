@@ -31,7 +31,9 @@ data class UsuarioEntity(
 @Entity(tableName = "plantillas_peso")
 data class PlantillaEntity(
     @PrimaryKey val id: String,
-    val nombre: String
+    val nombre: String,
+    val creadorId: String?,
+    val creadorNombre: String?
 )
 
 @Entity(

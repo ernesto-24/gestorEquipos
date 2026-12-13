@@ -40,6 +40,15 @@ object DatosEjemplo {
         niveles = listOf(tallaS, tallaM, tallaL, tallaXL)
     )
 
+    /** Plantilla creada por un usuario. */
+    val plantillaFibonacci = PlantillaPesos(
+        id = "pl2",
+        nombre = "Fibonacci",
+        niveles = listOf(1, 2, 3, 5, 8).map { NivelPeso("f$it", "$it", it) },
+        creadorId = ernesto.id,
+        creadorNombre = ernesto.nombre
+    )
+
     val tareaDisenarPantallas = Tarea(
         id = "t1",
         titulo = "Diseñar las pantallas en Figma",
