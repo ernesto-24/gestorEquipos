@@ -9,6 +9,8 @@ info:
 
     Para probarla: pega este archivo en https://editor.swagger.io, toca **Authorize** y pon
     tu API key (la misma de `local.properties`). Nunca subas la key al repositorio.
+
+    Los demás datos de la app (proyectos, tareas, entregas…) están en `sqlitecloud-gestor.yaml`.
 servers:
   - url: https://cchzavwzdz.g1.gateway.sqlite.cloud
 security:
@@ -26,7 +28,7 @@ paths:
           required: true
           schema:
             type: string
-          example: "SELECT id, correo, estilo, desde FROM historial_avatares WHERE correo = 'ernestoberthon2022@gmail.com' ORDER BY desde DESC, id DESC"
+          example: "SELECT id, correo, estilo, desde FROM historial_avatares WHERE correo = 'ana@ejemplo.com' ORDER BY desde DESC, id DESC"
         - name: database
           in: query
           required: true
@@ -56,7 +58,7 @@ paths:
             schema:
               $ref: '#/components/schemas/PeticionSQL'
             example:
-              sql: "INSERT INTO historial_avatares (correo, estilo) VALUES ('ernestoberthon2022@gmail.com', 'BOTTTS')"
+              sql: "INSERT INTO historial_avatares (correo, estilo) VALUES ('ana@ejemplo.com', 'BOTTTS')"
               database: listaAvatares.sqlite
       responses:
         '200':
@@ -94,7 +96,7 @@ components:
           example: 1
         correo:
           type: string
-          example: ernestoberthon2022@gmail.com
+          example: ana@ejemplo.com
         estilo:
           type: string
           description: Nombre del enum EstiloAvatar de la app.
