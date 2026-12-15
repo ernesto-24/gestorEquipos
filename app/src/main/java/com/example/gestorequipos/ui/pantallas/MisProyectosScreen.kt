@@ -2,13 +2,11 @@ package com.example.gestorequipos.ui.pantallas
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -38,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.gestorequipos.datos.DatosEjemplo
 import com.example.gestorequipos.modelo.Proyecto
+import com.example.gestorequipos.modelo.TipoPlan
 import com.example.gestorequipos.modelo.Usuario
 import com.example.gestorequipos.ui.AvatarUsuario
 import com.example.gestorequipos.ui.AvisoDeError
@@ -122,8 +121,7 @@ fun MisProyectosScreen(
             items(estado.proyectos, key = { it.id }) { proyecto ->
                 TarjetaProyecto(proyecto, onClick = { onAbrirProyecto(proyecto.id) })
             }
-            if (usuario.plan.conAnuncios) {
-                item { RecuadroAnuncio() }
+            if (usuario.plan == TipoPlan.GRATIS) {
                 item {
                     Button(onClick = onHaztePremium, modifier = Modifier.fillMaxWidth()) {
                         Text("Hazte Premium")
@@ -227,27 +225,6 @@ private fun TarjetaProyecto(proyecto: Proyecto, onClick: () -> Unit) {
             Text(
                 text = if (cicloActual != null) "Meta: ${cicloActual.meta}" else "Sin ciclos todavía",
                 style = MaterialTheme.typography.bodyMedium
-            )
-        }
-    }
-}
-
-@Composable
-private fun RecuadroAnuncio() {
-    Tarjeta(
-        modifier = Modifier.fillMaxWidth(),
-        colores = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(80.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "Anuncio",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }

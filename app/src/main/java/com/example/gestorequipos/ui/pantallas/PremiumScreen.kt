@@ -81,6 +81,11 @@ fun PremiumScreen(
                         .fillMaxHeight()
                 )
             }
+            Text(
+                text = "El pago es simulado: no se cobra nada.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             if (yaEsPremium) {
                 Text(
                     text = "Ya tienes el plan Premium.",
@@ -130,12 +135,6 @@ private fun TarjetaPlan(plan: TipoPlan, destacado: Boolean, modifier: Modifier =
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(plan.maxProyectos?.toString() ?: "Ilimitados", fontWeight = FontWeight.Bold)
-            Text(
-                text = "Anuncios",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(if (plan.conAnuncios) "Sí" else "No", fontWeight = FontWeight.Bold)
         }
     }
 }
