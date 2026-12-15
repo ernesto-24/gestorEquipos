@@ -7,6 +7,7 @@ import androidx.core.content.FileProvider
 import com.example.gestorequipos.datos.repositorio.Resultado
 import com.example.gestorequipos.modelo.AdjuntoNuevo
 import com.example.gestorequipos.modelo.ArchivoDescargado
+import com.example.gestorequipos.modelo.ArchivoParaAbrir
 import com.example.gestorequipos.modelo.ReglasAdjuntos
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -63,6 +64,17 @@ class ArchivosLocales(private val context: Context) {
             destino.writeBytes(archivo.bytes)
         }
         FileProvider.getUriForFile(context, "${context.packageName}.archivos", destino)
+    }
+
+    /**
+     * El archivo que ya se descargó antes (cacheDir/adjuntos/<id>/), o null si no está en la caché
+     * (nunca se bajó, el sistema limpió la caché o quedó vacío).
+     */
+    suspend fun buscarEnCache(archivoId: String): ArchivoParaAbrir? = withContext(Dispatchers.IO) {
+        val carpeta = File(context.cacheDir, "adjuntos/${ReglasAdjuntos.nombreSeguro(archivoId)}")
+        val archivo = carpeta.listFiles()?.firstOrNull { it.isFile && it.length() > 0 } ?: return@withContext null
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.archivos", archivo)
+        ArchivoParaAbrir(uri, context.contentResolver.getType(uri) ?: "application/octet-stream")
     }
 
     /** Lee como máximo [limite] bytes del flujo. */
