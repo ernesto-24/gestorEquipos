@@ -3,9 +3,9 @@ package com.example.gestorequipos.modelo
 import java.time.LocalDate
 import java.time.LocalDateTime
 
-enum class TipoPlan(val maxProyectos: Int?, val conAnuncios: Boolean) {
-    GRATIS(maxProyectos = 3, conAnuncios = true),
-    PREMIUM(maxProyectos = null, conAnuncios = false)
+enum class TipoPlan(val maxProyectos: Int?) {
+    GRATIS(maxProyectos = 3),
+    PREMIUM(maxProyectos = null)
 }
 
 /** Estilos de avatar de DiceBear; [valorApi] es el nombre que va en la URL. */
@@ -108,7 +108,8 @@ data class Tarea(
     val cantidadVotos: Int,
     val entregas: List<Entrega>,
     val estado: EstadoTarea,
-    val fueATiempo: Boolean
+    val fueATiempo: Boolean,
+    val descripcion: String = ""
 )
 
 data class Ciclo(

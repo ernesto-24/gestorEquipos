@@ -60,6 +60,7 @@ fun FotoNube.aCopiaLocal(): CopiaLocal {
             id = t.id,
             cicloId = t.cicloId,
             titulo = t.titulo,
+            descripcion = t.descripcion.orEmpty(),
             fechaLimite = fecha(t.fechaLimite) ?: return@mapNotNull null,
             responsableId = t.responsableId,
             pesoId = peso,

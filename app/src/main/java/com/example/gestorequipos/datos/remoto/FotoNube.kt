@@ -53,7 +53,8 @@ data class TareaRemota(
     val fechaLimite: String,
     val responsableId: String?,
     val estado: String,
-    val fueATiempo: Int
+    val fueATiempo: Int,
+    val descripcion: String? = null
 )
 
 @Keep
@@ -127,8 +128,8 @@ data class FotoNube(
                     'inicio', inicio, 'fin', fin, 'coordinadorId', coordinador_id, 'cerrado', cerrado,
                     'metaCumplida', meta_cumplida)) FROM cic),
                 'tareas', (SELECT json_group_array(json_object('id', id, 'cicloId', ciclo_id, 'titulo', titulo,
-                    'fechaLimite', fecha_limite, 'responsableId', responsable_id, 'estado', estado,
-                    'fueATiempo', fue_a_tiempo)) FROM tar),
+                    'descripcion', descripcion, 'fechaLimite', fecha_limite, 'responsableId', responsable_id,
+                    'estado', estado, 'fueATiempo', fue_a_tiempo)) FROM tar),
                 'votos', (SELECT json_group_array(json_object('tareaId', tarea_id, 'usuarioId', usuario_id, 'nivelId', nivel_id))
                     FROM votos WHERE tarea_id IN (SELECT id FROM tar)),
                 'entregas', (SELECT json_group_array(json_object('id', id, 'tareaId', tarea_id, 'autorId', autor_id,

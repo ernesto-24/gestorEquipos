@@ -94,7 +94,7 @@ fun ProyectoScreen(
     onBuscarUsuarios: (texto: String) -> Unit = {},
     onLimpiarBusqueda: () -> Unit = {},
     onQuitarMiembro: (miembroId: String, alTerminar: () -> Unit) -> Unit = { _, _ -> },
-    onCrearTarea: (titulo: String, fechaLimite: String, responsableId: String?, alTerminar: () -> Unit) -> Unit,
+    onCrearTarea: (titulo: String, descripcion: String, fechaLimite: String, responsableId: String?, alTerminar: () -> Unit) -> Unit,
     onAbrirCiclo: (meta: String, inicio: String, fin: String, coordinadorId: String?, alTerminar: () -> Unit) -> Unit,
     onCambiarEstimacion: (Boolean) -> Unit,
     onCambiarRecompensas: (Boolean) -> Unit,
@@ -266,7 +266,9 @@ fun ProyectoScreen(
             error = estado.error,
             ciclo = cicloActual,
             miembros = proyecto?.miembros.orEmpty(),
-            onCrear = { titulo, fecha, responsableId -> onCrearTarea(titulo, fecha, responsableId, cerrarDialogo) },
+            onCrear = { titulo, descripcion, fecha, responsableId ->
+                onCrearTarea(titulo, descripcion, fecha, responsableId, cerrarDialogo)
+            },
             onCerrar = cerrarDialogo
         )
         DialogoProyecto.CICLO -> DialogoNuevoCiclo(
@@ -672,20 +674,22 @@ private fun DialogoNuevaTarea(
     error: String?,
     ciclo: Ciclo?,
     miembros: List<Usuario>,
-    onCrear: (titulo: String, fechaLimite: String, responsableId: String?) -> Unit,
+    onCrear: (titulo: String, descripcion: String, fechaLimite: String, responsableId: String?) -> Unit,
     onCerrar: () -> Unit
 ) {
     var titulo by remember { mutableStateOf("") }
+    var descripcion by remember { mutableStateOf("") }
     var fechaLimite by remember { mutableStateOf("") }
     var responsableElegido by remember { mutableStateOf<Usuario?>(null) }
     DialogoSimple(
         titulo = "Nueva tarea",
         textoConfirmar = "Crear",
         onCerrar = onCerrar,
-        onConfirmar = { onCrear(titulo, fechaLimite, responsableElegido?.id) },
+        onConfirmar = { onCrear(titulo, descripcion, fechaLimite, responsableElegido?.id) },
         error = error
     ) {
         CampoDeTexto("Título", titulo, onCambiar = { titulo = it })
+        CampoDeTexto("Descripción (opcional)", descripcion, onCambiar = { descripcion = it }, lineas = 3)
         CampoDeTexto("Fecha límite (dd/mm/aaaa)", fechaLimite, onCambiar = { fechaLimite = it })
         if (ciclo != null) {
             Text(
@@ -916,7 +920,7 @@ private fun VistaPreviaProyectoScreen() {
             onAbrirTarea = {},
             onCerrarCiclo = {},
             onAgregarMiembro = { _, _ -> },
-            onCrearTarea = { _, _, _, _ -> },
+            onCrearTarea = { _, _, _, _, _ -> },
             onAbrirCiclo = { _, _, _, _, _ -> },
             onCambiarEstimacion = {},
             onCambiarRecompensas = {},
@@ -940,7 +944,7 @@ private fun VistaPreviaProyectoCoordinador() {
             onAbrirTarea = {},
             onCerrarCiclo = {},
             onAgregarMiembro = { _, _ -> },
-            onCrearTarea = { _, _, _, _ -> },
+            onCrearTarea = { _, _, _, _, _ -> },
             onAbrirCiclo = { _, _, _, _, _ -> },
             onCambiarEstimacion = {},
             onCambiarRecompensas = {},
@@ -962,7 +966,7 @@ private fun VistaPreviaProyectoSinCiclos() {
             onAbrirTarea = {},
             onCerrarCiclo = {},
             onAgregarMiembro = { _, _ -> },
-            onCrearTarea = { _, _, _, _ -> },
+            onCrearTarea = { _, _, _, _, _ -> },
             onAbrirCiclo = { _, _, _, _, _ -> },
             onCambiarEstimacion = {},
             onCambiarRecompensas = {},

@@ -52,6 +52,7 @@ object DatosEjemplo {
     val tareaDisenarPantallas = Tarea(
         id = "t1",
         titulo = "Diseñar las pantallas en Figma",
+        descripcion = "Las pantallas de inicio, mapa y perfil, con la paleta del proyecto.",
         fechaLimite = LocalDate.of(2026, 11, 13),
         responsable = camila,
         peso = tallaL,
@@ -77,6 +78,7 @@ object DatosEjemplo {
     val tareaHistoriasDeUsuario = Tarea(
         id = "t2",
         titulo = "Redactar las historias de usuario",
+        descripcion = "Una historia por cada función, con sus criterios de aceptación.",
         fechaLimite = LocalDate.of(2026, 11, 14),
         responsable = ana,
         peso = tallaM,
@@ -112,6 +114,7 @@ object DatosEjemplo {
     val tareaConfigurarRepositorio = Tarea(
         id = "t3",
         titulo = "Configurar el repositorio",
+        descripcion = "Crear el repositorio en GitHub con la estructura base, el .gitignore y una rama por persona.",
         fechaLimite = LocalDate.of(2026, 11, 18),
         responsable = diego,
         peso = tallaS,
