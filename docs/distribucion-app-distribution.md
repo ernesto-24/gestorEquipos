@@ -52,3 +52,32 @@ si no, Android no deja instalar la actualización encima de la anterior.
 
 - Instalar el APK release en un teléfono propio (`adb install -r app/build/outputs/apk/release/app-release.apk`).
 - Revisar: registro e inicio de sesión, recuperar contraseña, crear proyecto, avatar e historial, y **Eliminar mi cuenta** (en *Mi perfil*).
+
+## 6. Publicar una versión nueva
+
+1. Antes de compilar, en `app/build.gradle.kts` suban:
+   - `versionCode`: un número entero **siempre mayor** que el de la versión anterior. Si no, los teléfonos no actualizan.
+   - `versionName`: el nombre que ven los usuarios (por ejemplo `"2.0"`).
+2. Compilar el APK firmado:
+
+   ```bash
+   ./gradlew assembleRelease
+   ```
+
+3. Subir `app/build/outputs/apk/release/app-release.apk` a App Distribution (pasos de la sección 3), con sus notas de la versión.
+4. Los testers reciben el aviso por correo y en App Tester, y actualizan **sin desinstalar**, siempre que el APK
+   se firme con la misma llave (`upload-keystore.jks`).
+
+## 7. Notas de la versión 2.0
+
+Para pegar en **Notas de la versión** de Firebase App Distribution:
+
+```text
+- Ahora todo se guarda en la nube: tu equipo ve los mismos proyectos, tareas y entregas en su teléfono.
+- Busca a tus compañeros por nombre o correo y agrégalos al proyecto, sin invitaciones.
+- El creador del proyecto abre los ciclos y elige al coordinador; el coordinador crea y reparte las tareas.
+- Las tareas pueden tener descripción, y las fechas se revisan para que no haya errores.
+- Cualquiera puede crear plantillas para votar el peso de las tareas.
+- En las entregas puedes adjuntar archivos (hasta 5 MB) y enlaces que se abren con un toque.
+- La app ya no tiene anuncios.
+```

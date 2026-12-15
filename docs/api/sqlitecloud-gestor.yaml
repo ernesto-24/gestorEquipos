@@ -1,0 +1,286 @@
+openapi: 3.0.3
+info:
+  title: Datos de Gestor de Equipos - SQLite Cloud
+  version: 2.0.0
+  description: |
+    Gestor de Equipos guarda todos sus datos compartidos (usuarios, proyectos, miembros, ciclos,
+    tareas, votos, plantillas de peso, entregas, adjuntos y archivos) en la base
+    `listaAvatares.sqlite` de SQLite Cloud, por su API REST **Weblite**. En la app se llama con
+    Retrofit (`ApiNube` / `BaseDatosNube`).
+
+    - **La nube es la verdad.** Room es solo una copia local: `SincronizadorNube` baja la nube
+      a Room cada 5 s mientras alguna pantalla observa datos, con una sola consulta JSON
+      (`FotoNube.CONSULTA`, ver el ejemplo `foto`). Cada cambio se escribe primero en la nube y
+      luego se sincroniza.
+    - Varias sentencias en una petición van como `BEGIN; …; COMMIT;`: si una falla, no se guarda ninguna.
+    - El esquema completo (11 tablas) está en [`esquema-gestor.sql`](esquema-gestor.sql).
+      El historial de avatares está aparte, en `sqlitecloud-historial.yaml`.
+
+    Para probarla: pega este archivo en https://editor.swagger.io, toca **Authorize** y pon
+    tu API key (la misma de `local.properties`). Nunca subas la key al repositorio.
+
+    Si responde con el error de nodo en pausa (`paused due to inactivity`), la base es de plan
+    gratis y se durmió: entra a https://dashboard.sqlitecloud.io → **Databases** → el nodo → reanudar.
+servers:
+  - url: https://cchzavwzdz.g1.gateway.sqlite.cloud
+security:
+  - apiKey: []
+tags:
+  - name: Sincronización
+    description: La consulta que copia la nube en Room.
+  - name: Proyectos
+    description: Proyectos, miembros y búsqueda de usuarios.
+  - name: Tareas
+    description: Tareas y votos de peso.
+  - name: Entregas
+    description: Entregas con adjuntos y descarga de archivos.
+paths:
+  /v2/weblite/sql:
+    post:
+      summary: Ejecutar SQL en la base de la app
+      description: |
+        Ejecuta una o varias sentencias SQL. En un SELECT, `data` es un arreglo de filas
+        (los nombres de columna son los campos). En una escritura, `data` es `"OK"` o un arreglo.
+        Elige un ejemplo en la lista para ver cada uso de la app. Todos los datos son inventados.
+      operationId: ejecutarSQL
+      tags: [Sincronización, Proyectos, Tareas, Entregas]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PeticionSQL'
+            examples:
+              foto:
+                summary: Sincronización (foto de la nube, resumida)
+                description: |
+                  Versión resumida de `FotoNube.CONSULTA`: devuelve en una sola fila (`datos`) un JSON
+                  con todo lo que el usuario ve. La consulta real también trae miembros, usuarios,
+                  plantillas, niveles, ciclos, votos y adjuntos.
+                value:
+                  sql: "WITH mios AS (SELECT proyecto_id FROM miembros WHERE usuario_id = 'uid-ana'), cic AS (SELECT * FROM ciclos WHERE proyecto_id IN (SELECT proyecto_id FROM mios)), tar AS (SELECT * FROM tareas WHERE ciclo_id IN (SELECT id FROM cic)), ent AS (SELECT * FROM entregas WHERE tarea_id IN (SELECT id FROM tar)) SELECT json_object('proyectos', (SELECT json_group_array(json_object('id', id, 'nombre', nombre, 'creadorId', creador_id, 'plantillaId', plantilla_id, 'recompensasActivas', recompensas_activas)) FROM proyectos WHERE id IN (SELECT proyecto_id FROM mios)), 'tareas', (SELECT json_group_array(json_object('id', id, 'cicloId', ciclo_id, 'titulo', titulo, 'descripcion', descripcion, 'fechaLimite', fecha_limite, 'responsableId', responsable_id, 'estado', estado, 'fueATiempo', fue_a_tiempo)) FROM tar), 'entregas', (SELECT json_group_array(json_object('id', id, 'tareaId', tarea_id, 'autorId', autor_id, 'mensaje', mensaje, 'fecha', fecha, 'revisorId', revisor_id, 'aprobada', aprobada)) FROM ent)) AS datos"
+                  database: listaAvatares.sqlite
+              crearProyecto:
+                summary: Crear un proyecto
+                description: Inserta el proyecto y al creador como su primer miembro, en una transacción.
+                value:
+                  sql: "BEGIN; INSERT INTO proyectos (id, nombre, creador_id, plantilla_id, recompensas_activas, creado_en) VALUES ('p-ejemplo', 'Proyecto de ejemplo', 'uid-ana', NULL, 0, '2026-12-15'); INSERT INTO miembros (proyecto_id, usuario_id) VALUES ('p-ejemplo', 'uid-ana'); COMMIT;"
+                  database: listaAvatares.sqlite
+              crearTarea:
+                summary: Crear una tarea
+                description: Solo el coordinador del ciclo. La fecha límite debe estar dentro del ciclo.
+                value:
+                  sql: "INSERT INTO tareas (id, ciclo_id, titulo, descripcion, fecha_limite, responsable_id, estado, fue_a_tiempo) VALUES ('t-ejemplo', 'c-ejemplo', 'Diseñar la pantalla de inicio', 'Boceto en papel y luego en Figma', '2026-12-20', 'uid-beto', 'PENDIENTE', 0)"
+                  database: listaAvatares.sqlite
+              votar:
+                summary: Votar el peso de una tarea
+                description: Un voto por persona y tarea; si ya votó, se cambia el nivel.
+                value:
+                  sql: "INSERT INTO votos (tarea_id, usuario_id, nivel_id) VALUES ('t-ejemplo', 'uid-ana', 'n2') ON CONFLICT (tarea_id, usuario_id) DO UPDATE SET nivel_id = excluded.nivel_id"
+                  database: listaAvatares.sqlite
+              entregarConArchivo:
+                summary: Entregar una tarea con un archivo
+                description: |
+                  Transacción: la entrega, el archivo en Base64 (tabla `archivos`), su adjunto ARCHIVO
+                  y la tarea pasa a EN_REVISION. `fue_a_tiempo` es 1 si se entrega hasta la fecha límite.
+                value:
+                  sql: "BEGIN; INSERT INTO entregas (id, tarea_id, autor_id, mensaje, fecha, revisor_id, aprobada) VALUES ('e-ejemplo', 't-ejemplo', 'uid-beto', 'Listo, adjunto el boceto', '2026-12-18T16:30:12', NULL, NULL); INSERT INTO archivos (id, nombre, tipo_mime, tamano, datos) VALUES ('a-ejemplo', 'boceto.png', 'image/png', 3, 'AQID'); INSERT INTO adjuntos (id, entrega_id, tipo, contenido, archivo_id) VALUES ('adj-ejemplo', 'e-ejemplo', 'ARCHIVO', 'boceto.png', 'a-ejemplo'); UPDATE tareas SET estado = 'EN_REVISION', fue_a_tiempo = 1 WHERE id = 't-ejemplo'; COMMIT;"
+                  database: listaAvatares.sqlite
+              descargarArchivo:
+                summary: Descargar un archivo adjunto
+                description: Se pide solo cuando alguien toca el adjunto (los archivos no se bajan al sincronizar).
+                value:
+                  sql: "SELECT nombre, tipo_mime AS tipoMime, datos FROM archivos WHERE id = 'a-ejemplo'"
+                  database: listaAvatares.sqlite
+              buscarUsuarios:
+                summary: Buscar usuarios para agregar a un proyecto
+                description: Por nombre o correo, sin los que ya son miembros. Como mucho 20, ordenados por nombre.
+                value:
+                  sql: "SELECT id, nombre, correo, plan, estilo_avatar FROM usuarios WHERE (nombre LIKE '%an%' ESCAPE '\\' OR correo LIKE '%an%' ESCAPE '\\') AND id NOT IN (SELECT usuario_id FROM miembros WHERE proyecto_id = 'p-ejemplo') ORDER BY nombre COLLATE NOCASE LIMIT 20"
+                  database: listaAvatares.sqlite
+      responses:
+        '200':
+          description: La sentencia se ejecutó
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Respuesta'
+              examples:
+                lectura:
+                  summary: SELECT (data = arreglo de filas)
+                  value:
+                    data:
+                      - nombre: boceto.png
+                        tipoMime: image/png
+                        datos: AQID
+                    metadata: {}
+                escritura:
+                  summary: Escritura (data = "OK")
+                  value:
+                    data: OK
+                    metadata: {}
+        '400':
+          description: Error de SQL (tabla o columna que no existe, sintaxis, restricción violada)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                errors:
+                  - status: "400"
+                    code: sqlite_error
+                    title: Bad Request
+                    detail: "no such table: tarea"
+        '401':
+          description: Falta la API key o no es válida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: |
+            Error del servidor. El más común: el nodo gratis se pausó por inactividad
+            (la app muestra "El servidor de la app está en pausa…").
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                errors:
+                  - status: "500"
+                    code: sqlite_error
+                    title: SQLiteCloudError
+                    detail: "Your free node has been paused due to inactivity. To resume usage, please restart your node from your dashboard: https://dashboard.sqlitecloud.io"
+components:
+  securitySchemes:
+    apiKey:
+      type: http
+      scheme: bearer
+      description: "API key de SQLite Cloud en el encabezado `Authorization: Bearer <key>`."
+  schemas:
+    PeticionSQL:
+      type: object
+      required: [sql, database]
+      properties:
+        sql:
+          type: string
+          description: Una sentencia, o varias como `BEGIN; …; COMMIT;`.
+        database:
+          type: string
+          example: listaAvatares.sqlite
+    Respuesta:
+      type: object
+      properties:
+        data:
+          description: Arreglo de filas en un SELECT; "OK" o un arreglo en una escritura.
+          oneOf:
+            - type: array
+              items:
+                type: object
+            - type: string
+              example: OK
+        metadata:
+          type: object
+    Proyecto:
+      type: object
+      description: Fila de la tabla `proyectos`.
+      properties:
+        id:
+          type: string
+          example: p-ejemplo
+        nombre:
+          type: string
+          example: Proyecto de ejemplo
+        creador_id:
+          type: string
+          description: uid de Firebase del creador (el único que agrega o quita miembros y abre ciclos).
+          example: uid-ana
+        plantilla_id:
+          type: string
+          nullable: true
+          description: Plantilla de peso que usa; null = estimación de pesos apagada.
+          example: pl1
+        recompensas_activas:
+          type: integer
+          description: 0/1. Si el cierre del ciclo da puntos y racha.
+          example: 0
+        creado_en:
+          type: string
+          description: Fecha ISO.
+          example: "2026-12-15"
+    Tarea:
+      type: object
+      description: Fila de la tabla `tareas`.
+      properties:
+        id:
+          type: string
+          example: t-ejemplo
+        ciclo_id:
+          type: string
+          example: c-ejemplo
+        titulo:
+          type: string
+          example: Diseñar la pantalla de inicio
+        descripcion:
+          type: string
+          description: Opcional; cadena vacía si no tiene.
+          example: Boceto en papel y luego en Figma
+        fecha_limite:
+          type: string
+          description: Fecha ISO, dentro del ciclo.
+          example: "2026-12-20"
+        responsable_id:
+          type: string
+          nullable: true
+          description: uid del responsable; null = sin asignar.
+          example: uid-beto
+        estado:
+          type: string
+          enum: [PENDIENTE, EN_PROGRESO, EN_REVISION, HECHA]
+          example: PENDIENTE
+        fue_a_tiempo:
+          type: integer
+          description: 0/1. Si la última entrega llegó hasta la fecha límite.
+          example: 0
+    Archivo:
+      type: object
+      description: Fila de la tabla `archivos` (máximo 5 MB por entrega). No se baja al sincronizar.
+      properties:
+        id:
+          type: string
+          example: a-ejemplo
+        nombre:
+          type: string
+          example: boceto.png
+        tipo_mime:
+          type: string
+          example: image/png
+        tamano:
+          type: integer
+          description: Tamaño en bytes.
+          example: 3
+        datos:
+          type: string
+          format: byte
+          description: Contenido en Base64.
+          example: AQID
+    Error:
+      type: object
+      properties:
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              status:
+                type: string
+                example: "400"
+              code:
+                type: string
+                example: sqlite_error
+              title:
+                type: string
+                example: Bad Request
+              detail:
+                type: string
+                example: "no such table: tarea"
