@@ -10,6 +10,7 @@ import com.example.gestorequipos.datos.repositorio.SesionRepositorio
 import com.example.gestorequipos.datos.repositorio.TareaRepositorio
 import com.example.gestorequipos.modelo.Adjunto
 import com.example.gestorequipos.modelo.AdjuntoNuevo
+import com.example.gestorequipos.modelo.ArchivoParaAbrir
 import com.example.gestorequipos.modelo.Ciclo
 import com.example.gestorequipos.modelo.EstadoTarea
 import com.example.gestorequipos.modelo.Proyecto
@@ -56,8 +57,6 @@ data class EstadoAdjuntos(
     /** Evento: la pantalla lo abre con otra app y llama a [TareaViewModel.archivoAbierto]. */
     val paraAbrir: ArchivoParaAbrir? = null
 )
-
-data class ArchivoParaAbrir(val uri: Uri, val tipoMime: String)
 
 class TareaViewModel(
     private val tareaId: String,
@@ -164,8 +163,15 @@ class TareaViewModel(
             return
         }
         if (adjuntos.value.descargandoId != null) return
-        adjuntos.update { it.copy(descargandoId = archivoId) }
         viewModelScope.launch {
+            // Si ya se descargó antes, se abre al instante (también sin internet).
+            archivosLocales.buscarEnCache(archivoId)?.let { guardado ->
+                adjuntos.update { it.copy(paraAbrir = guardado) }
+                return@launch
+            }
+            // Se vuelve a mirar: otro toque pudo empezar la descarga mientras se buscaba en la caché.
+            if (adjuntos.value.descargandoId != null) return@launch
+            adjuntos.update { it.copy(descargandoId = archivoId) }
             try {
                 when (val resultado = tareaRepositorio.descargarArchivo(archivoId)) {
                     is Resultado.Exito -> {
