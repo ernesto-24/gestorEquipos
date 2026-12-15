@@ -108,7 +108,8 @@ data class Tarea(
     val cantidadVotos: Int,
     val entregas: List<Entrega>,
     val estado: EstadoTarea,
-    val fueATiempo: Boolean
+    val fueATiempo: Boolean,
+    val descripcion: String = ""
 )
 
 data class Ciclo(

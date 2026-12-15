@@ -209,7 +209,8 @@ fun CampoDeTexto(
     onCambiar: (String) -> Unit,
     esContrasena: Boolean = false,
     icono: ImageVector? = null,
-    teclado: KeyboardType = if (esContrasena) KeyboardType.Password else KeyboardType.Text
+    teclado: KeyboardType = if (esContrasena) KeyboardType.Password else KeyboardType.Text,
+    lineas: Int = 1
 ) {
     val iconoInicial: (@Composable () -> Unit)? = if (icono != null) {
         { Icon(icono, contentDescription = null) }
@@ -232,7 +233,9 @@ fun CampoDeTexto(
         label = { Text(etiqueta) },
         leadingIcon = iconoInicial,
         trailingIcon = botonMostrar,
-        singleLine = true,
+        singleLine = lineas <= 1,
+        minLines = lineas.coerceAtLeast(1),
+        maxLines = if (lineas <= 1) 1 else lineas + 3,
         visualTransformation = if (esContrasena && !mostrarContrasena) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = teclado),
         shape = MaterialTheme.shapes.small,

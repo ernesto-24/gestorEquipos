@@ -121,6 +121,33 @@ class CopiaDesdeNubeTest {
         assertNull(plantillas.getValue("pl1").creadorNombre)
     }
 
+    @Test
+    fun laTareaConservaSuDescripcion() {
+        val tarea = TareaRemota(
+            "t1", "c1", "Tarea", "2026-12-15", null, "PENDIENTE", 0,
+            descripcion = "Revisar el informe y dejar comentarios"
+        )
+        val copia = fotoConUnaTarea(tarea).aCopiaLocal()
+
+        assertEquals("Revisar el informe y dejar comentarios", copia.tareas.single().descripcion)
+    }
+
+    @Test
+    fun unaTareaSinDescripcionQuedaConTextoVacio() {
+        val tarea = TareaRemota("t1", "c1", "Tarea", "2026-12-15", null, "PENDIENTE", 0, descripcion = null)
+        val copia = fotoConUnaTarea(tarea).aCopiaLocal()
+
+        assertEquals("", copia.tareas.single().descripcion)
+    }
+
+    private fun fotoConUnaTarea(tarea: TareaRemota) = fotoVacia().copy(
+        proyectos = listOf(ProyectoRemoto("p1", "Proyecto", "u1", null, 0)),
+        miembros = listOf(MiembroRemoto("p1", "u1")),
+        usuarios = listOf(UsuarioRemoto("u1", "Ana", "ana@ejemplo.com", "GRATIS", "BOTTTS")),
+        ciclos = listOf(CicloRemoto("c1", "p1", "Meta", "2026-12-12", "2026-12-20", "u1", 0, 0)),
+        tareas = listOf(tarea)
+    )
+
     private fun fotoVacia() = FotoNube(
         proyectos = emptyList(), miembros = emptyList(), usuarios = emptyList(), plantillas = emptyList(),
         niveles = emptyList(), ciclos = emptyList(), tareas = emptyList(), votos = emptyList(),

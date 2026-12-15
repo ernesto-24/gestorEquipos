@@ -59,11 +59,13 @@ CREATE TABLE IF NOT EXISTS tareas (
     id             TEXT PRIMARY KEY,
     ciclo_id       TEXT NOT NULL,
     titulo         TEXT NOT NULL,
+    descripcion    TEXT NOT NULL DEFAULT '',
     fecha_limite   TEXT NOT NULL,
     responsable_id TEXT,
     estado         TEXT NOT NULL DEFAULT 'PENDIENTE',
     fue_a_tiempo   INTEGER NOT NULL DEFAULT 0
 );
+-- Si la tabla ya existía: ALTER TABLE tareas ADD COLUMN descripcion TEXT NOT NULL DEFAULT ''
 CREATE INDEX IF NOT EXISTS idx_tareas_ciclo ON tareas (ciclo_id);
 
 -- Un voto por persona y tarea. El peso de la tarea es el nivel más votado.

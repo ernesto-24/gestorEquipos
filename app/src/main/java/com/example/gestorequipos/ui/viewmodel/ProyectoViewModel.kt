@@ -128,11 +128,11 @@ class ProyectoViewModel(
     }
 
     /** Crea una tarea en el ciclo actual (solo el coordinador); el responsable es opcional. */
-    fun crearTarea(titulo: String, fechaLimite: String, responsableId: String?, alTerminar: () -> Unit) {
+    fun crearTarea(titulo: String, descripcion: String, fechaLimite: String, responsableId: String?, alTerminar: () -> Unit) {
         val usuario = estado.value.usuario ?: return
         val ciclo = estado.value.cicloActual ?: return mostrarError("Primero abre un ciclo")
         val fecha = leerFecha(fechaLimite) ?: return mostrarError("La fecha límite debe tener el formato dd/mm/aaaa")
-        ejecutar(alTerminar) { tareaRepositorio.crearTarea(ciclo.id, titulo, fecha, responsableId, usuario.id) }
+        ejecutar(alTerminar) { tareaRepositorio.crearTarea(ciclo.id, titulo, descripcion, fecha, responsableId, usuario.id) }
     }
 
     /** Solo el creador: abre un ciclo nuevo. */

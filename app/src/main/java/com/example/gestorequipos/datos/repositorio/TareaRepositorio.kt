@@ -32,16 +32,21 @@ class TareaRepositorio(
 
     /**
      * Crea una tarea en el ciclo. Solo puede hacerlo el coordinador del ciclo; si elige un
-     * responsable, la tarea nace "en progreso".
+     * responsable, la tarea nace "en progreso". La descripción es opcional.
      */
     suspend fun crearTarea(
         cicloId: String,
         titulo: String,
+        descripcion: String,
         fechaLimite: LocalDate,
         responsableId: String?,
         solicitanteId: String
     ): Resultado<String> = enLaNube {
         if (titulo.isBlank()) return Resultado.Error("Escribe el título de la tarea")
+        val descripcionLimpia = descripcion.trim()
+        if (descripcionLimpia.length > MAXIMO_DESCRIPCION) {
+            return Resultado.Error("La descripción puede tener hasta $MAXIMO_DESCRIPCION caracteres")
+        }
         val ciclo = nube.consultar<FilaRangoCiclo>(
             "SELECT inicio, fin, cerrado, coordinador_id AS coordinadorId, proyecto_id AS proyectoId " +
                 "FROM ciclos WHERE id = ?",
@@ -57,9 +62,9 @@ class TareaRepositorio(
         }
         val id = UUID.randomUUID().toString()
         nube.ejecutar(
-            "INSERT INTO tareas (id, ciclo_id, titulo, fecha_limite, responsable_id, estado, fue_a_tiempo) " +
-                "VALUES (?, ?, ?, ?, ?, ?, 0)",
-            id, cicloId, titulo.trim(), fechaLimite, responsableId,
+            "INSERT INTO tareas (id, ciclo_id, titulo, descripcion, fecha_limite, responsable_id, estado, fue_a_tiempo) " +
+                "VALUES (?, ?, ?, ?, ?, ?, ?, 0)",
+            id, cicloId, titulo.trim(), descripcionLimpia, fechaLimite, responsableId,
             if (responsableId != null) EstadoTarea.EN_PROGRESO else EstadoTarea.PENDIENTE
         )
         sincronizador.sincronizar()
@@ -259,3 +264,6 @@ private data class ConteoMiembros(val n: Int)
 private data class ConteoNiveles(val n: Int)
 
 private const val RESPONSABLE_NO_MIEMBRO = "El responsable tiene que ser miembro del proyecto"
+
+/** Largo máximo de la descripción de una tarea. */
+private const val MAXIMO_DESCRIPCION = 1000

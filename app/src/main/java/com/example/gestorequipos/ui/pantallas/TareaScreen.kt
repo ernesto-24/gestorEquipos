@@ -240,6 +240,9 @@ private fun TarjetaDatosTarea(
     Tarjeta(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(Espaciado.pantalla), verticalArrangement = Arrangement.spacedBy(Espaciado.pequeno)) {
             Text(tarea.titulo, style = MaterialTheme.typography.titleLarge)
+            if (tarea.descripcion.isNotBlank()) {
+                Text(tarea.descripcion, style = MaterialTheme.typography.bodyMedium)
+            }
             Text(
                 text = "Fecha límite: ${tarea.fechaLimite.format(formatoFecha)}",
                 style = MaterialTheme.typography.bodyMedium

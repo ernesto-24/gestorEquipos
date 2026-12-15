@@ -153,6 +153,7 @@ data class TareaEntity(
     @PrimaryKey val id: String,
     val cicloId: String,
     val titulo: String,
+    val descripcion: String,
     val fechaLimite: LocalDate,
     val responsableId: String?,
     val pesoId: String?,

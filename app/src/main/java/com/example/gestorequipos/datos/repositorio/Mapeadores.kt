@@ -49,6 +49,7 @@ fun EntregaCompleta.aModelo() = Entrega(
 fun TareaCompleta.aModelo() = Tarea(
     id = tarea.id,
     titulo = tarea.titulo,
+    descripcion = tarea.descripcion,
     fechaLimite = tarea.fechaLimite,
     responsable = responsable?.aModelo(),
     peso = peso?.aModelo(),
