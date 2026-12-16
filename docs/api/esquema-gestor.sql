@@ -113,3 +113,33 @@ INSERT OR IGNORE INTO niveles_peso (id, plantilla_id, etiqueta, valor, orden) VA
     ('n2', 'pl1', 'M', 2, 2),
     ('n3', 'pl1', 'L', 3, 3),
     ('n4', 'pl1', 'XL', 5, 4);
+
+-- Borrado en cascada: al borrar una fila (desde la app o a mano en la consola), se borra todo lo que depende de ella.
+CREATE TRIGGER IF NOT EXISTS borrar_proyecto AFTER DELETE ON proyectos BEGIN
+    DELETE FROM miembros WHERE proyecto_id = OLD.id;
+    DELETE FROM ciclos WHERE proyecto_id = OLD.id;
+END;
+CREATE TRIGGER IF NOT EXISTS borrar_ciclo AFTER DELETE ON ciclos BEGIN
+    DELETE FROM tareas WHERE ciclo_id = OLD.id;
+END;
+CREATE TRIGGER IF NOT EXISTS borrar_tarea AFTER DELETE ON tareas BEGIN
+    DELETE FROM votos WHERE tarea_id = OLD.id;
+    DELETE FROM entregas WHERE tarea_id = OLD.id;
+END;
+CREATE TRIGGER IF NOT EXISTS borrar_entrega AFTER DELETE ON entregas BEGIN
+    DELETE FROM adjuntos WHERE entrega_id = OLD.id;
+END;
+CREATE TRIGGER IF NOT EXISTS borrar_adjunto AFTER DELETE ON adjuntos WHEN OLD.archivo_id IS NOT NULL BEGIN
+    DELETE FROM archivos WHERE id = OLD.archivo_id;
+END;
+CREATE TRIGGER IF NOT EXISTS borrar_plantilla AFTER DELETE ON plantillas BEGIN
+    DELETE FROM niveles_peso WHERE plantilla_id = OLD.id;
+    UPDATE proyectos SET plantilla_id = NULL WHERE plantilla_id = OLD.id;
+END;
+CREATE TRIGGER IF NOT EXISTS borrar_nivel AFTER DELETE ON niveles_peso BEGIN
+    DELETE FROM votos WHERE nivel_id = OLD.id;
+END;
+CREATE TRIGGER IF NOT EXISTS borrar_usuario AFTER DELETE ON usuarios BEGIN
+    DELETE FROM miembros WHERE usuario_id = OLD.id;
+    DELETE FROM votos WHERE usuario_id = OLD.id;
+END;

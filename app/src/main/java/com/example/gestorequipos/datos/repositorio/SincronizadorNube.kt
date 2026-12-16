@@ -1,11 +1,14 @@
 package com.example.gestorequipos.datos.repositorio
 
+import android.util.Log
 import com.example.gestorequipos.datos.local.dao.SincronizacionDao
 import com.example.gestorequipos.datos.remoto.BaseDatosNube
 import com.example.gestorequipos.datos.remoto.FilaFoto
 import com.example.gestorequipos.datos.remoto.FotoNube
 import com.example.gestorequipos.datos.remoto.nullSiFallaLaRed
 import com.google.gson.Gson
+import com.google.gson.JsonParseException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -51,15 +54,34 @@ class SincronizadorNube(
         _sinConexion.value = foto == null
         if (foto == null) return@withLock false
         if (ultima != id to foto) {
-            dao.reemplazar(foto.aCopiaLocal())
+            if (!copiarEnRoom(foto)) return@withLock true
             ultima = id to foto
         }
         true
     }
 
+    /**
+     * Reemplaza Room con [foto]. Si algo falla (datos raros editados a mano en la nube), no cierra
+     * la app: Room se queda como estaba y se reintenta en la próxima vuelta.
+     */
+    private suspend fun copiarEnRoom(foto: FotoNube): Boolean = try {
+        dao.reemplazar(foto.aCopiaLocal())
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.e("SincronizadorNube", "No se pudo copiar la nube en Room", e)
+        false
+    }
+
     private suspend fun descargar(usuarioId: String): FotoNube? {
         val fila = nube.consultar<FilaFoto>(FotoNube.CONSULTA, usuarioId).firstOrNull() ?: return null
-        return gson.fromJson(fila.datos, FotoNube::class.java)
+        return try {
+            gson.fromJson(fila.datos, FotoNube::class.java)
+        } catch (e: JsonParseException) {
+            Log.e("SincronizadorNube", "La foto de la nube no se pudo leer", e)
+            null
+        }
     }
 
     // Un solo ciclo de sincronización para toda la app, activo solo mientras alguien lo escucha.

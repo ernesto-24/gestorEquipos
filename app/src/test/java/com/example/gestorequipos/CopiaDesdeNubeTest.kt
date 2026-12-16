@@ -1,5 +1,6 @@
 package com.example.gestorequipos
 
+import com.example.gestorequipos.datos.local.dao.CopiaLocal
 import com.example.gestorequipos.datos.remoto.AdjuntoRemoto
 import com.example.gestorequipos.datos.remoto.CicloRemoto
 import com.example.gestorequipos.datos.remoto.EntregaRemota
@@ -17,6 +18,7 @@ import com.example.gestorequipos.modelo.TipoAdjunto
 import com.google.gson.Gson
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Conversión de la foto de la nube a filas de Room (sin internet). */
@@ -138,6 +140,67 @@ class CopiaDesdeNubeTest {
         val copia = fotoConUnaTarea(tarea).aCopiaLocal()
 
         assertEquals("", copia.tareas.single().descripcion)
+    }
+
+    @Test
+    fun unProyectoBorradoAManoNoDejaMiembrosNiCiclosHuerfanos() {
+        // En la consola se borró solo la fila de "p2": sus miembros, ciclo y tarea siguen en la nube.
+        val copia = fotoVacia().copy(
+            proyectos = listOf(ProyectoRemoto("p1", "Queda", "u1", null, 0)),
+            miembros = listOf(MiembroRemoto("p1", "u1"), MiembroRemoto("p2", "u1"), MiembroRemoto("p2", "u2")),
+            usuarios = listOf(UsuarioRemoto("u1", "Ana", "ana@ejemplo.com", "GRATIS", "BOTTTS")),
+            ciclos = listOf(
+                CicloRemoto("c1", "p1", "Meta", "2026-12-12", "2026-12-20", "u1", 0, 0),
+                CicloRemoto("c2", "p2", "Meta", "2026-12-12", "2026-12-20", "u1", 0, 0)
+            ),
+            tareas = listOf(TareaRemota("t2", "c2", "Huérfana", "2026-12-15", null, "PENDIENTE", 0))
+        ).aCopiaLocal()
+
+        assertEquals(listOf("p1"), copia.miembros.map { it.proyectoId })
+        assertEquals(listOf("c1"), copia.ciclos.map { it.id })
+        assertEquals(emptyList<String>(), copia.tareas.map { it.id })
+        assertSinHuerfanos(copia)
+    }
+
+    @Test
+    fun unaPlantillaBorradaAManoDejaAlProyectoSinEstimacion() {
+        // Se borró la plantilla "pl2", que usaba el proyecto, pero no sus niveles.
+        val copia = fotoVacia().copy(
+            proyectos = listOf(ProyectoRemoto("p1", "Proyecto", "u1", "pl2", 0)),
+            miembros = listOf(MiembroRemoto("p1", "u1")),
+            usuarios = listOf(UsuarioRemoto("u1", "Ana", "ana@ejemplo.com", "GRATIS", "BOTTTS")),
+            plantillas = listOf(PlantillaRemota("pl1", "Tallas", null)),
+            niveles = listOf(s, m, l, otraPlantilla),
+            ciclos = listOf(CicloRemoto("c1", "p1", "Meta", "2026-12-12", "2026-12-20", "u1", 0, 0)),
+            tareas = listOf(TareaRemota("t1", "c1", "Tarea", "2026-12-15", null, "PENDIENTE", 0)),
+            votos = listOf(VotoRemoto("t1", "u1", "x1"))
+        ).aCopiaLocal()
+
+        assertNull(copia.proyectos.single().plantillaId)
+        assertEquals(listOf("n1", "n2", "n3"), copia.niveles.map { it.id })
+        assertNull(copia.tareas.single().pesoId)
+        assertSinHuerfanos(copia)
+    }
+
+    /** Lo mismo que exigen las claves foráneas de Room: si falla, Room no la aceptaría y la app se cerraría. */
+    private fun assertSinHuerfanos(copia: CopiaLocal) {
+        val usuarios = copia.usuarios.map { it.id }.toSet()
+        val plantillas = copia.plantillas.map { it.id }.toSet()
+        val niveles = copia.niveles.map { it.id }.toSet()
+        val proyectos = copia.proyectos.map { it.id }.toSet()
+        val ciclos = copia.ciclos.map { it.id }.toSet()
+        val tareas = copia.tareas.map { it.id }.toSet()
+        val entregas = copia.entregas.map { it.id }.toSet()
+        assertTrue(copia.niveles.all { it.plantillaId in plantillas })
+        assertTrue(copia.proyectos.all { it.creadorId in usuarios && (it.plantillaId == null || it.plantillaId in plantillas) })
+        assertTrue(copia.miembros.all { it.proyectoId in proyectos && it.usuarioId in usuarios })
+        assertTrue(copia.ciclos.all { it.proyectoId in proyectos && it.coordinadorId in usuarios })
+        assertTrue(copia.tareas.all {
+            it.cicloId in ciclos && (it.responsableId == null || it.responsableId in usuarios) &&
+                (it.pesoId == null || it.pesoId in niveles)
+        })
+        assertTrue(copia.entregas.all { it.tareaId in tareas && it.autorId in usuarios })
+        assertTrue(copia.adjuntos.all { it.entregaId in entregas })
     }
 
     private fun fotoConUnaTarea(tarea: TareaRemota) = fotoVacia().copy(

@@ -100,7 +100,7 @@ data class FotoNube(
          * El único valor es el uid del usuario.
          */
         val CONSULTA = """
-            WITH mios AS (SELECT proyecto_id FROM miembros WHERE usuario_id = ?),
+            WITH mios AS (SELECT proyecto_id FROM miembros WHERE usuario_id = ? AND proyecto_id IN (SELECT id FROM proyectos)),
                  cic AS (SELECT * FROM ciclos WHERE proyecto_id IN (SELECT proyecto_id FROM mios)),
                  tar AS (SELECT * FROM tareas WHERE ciclo_id IN (SELECT id FROM cic)),
                  ent AS (SELECT * FROM entregas WHERE tarea_id IN (SELECT id FROM tar))
