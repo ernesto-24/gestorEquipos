@@ -27,12 +27,19 @@ import java.time.format.DateTimeParseException
  *    un "Usuario eliminado" para no romper las claves foráneas de Room.
  *  - El peso de cada tarea es el nivel más votado de la plantilla del proyecto (en empate, el más alto).
  *  - Las filas con fechas mal escritas se saltan en vez de cerrar la app.
+ *  - Lo que quedó huérfano en la nube (por ejemplo, alguien borró un proyecto a mano desde la consola
+ *    sin borrar sus miembros o ciclos) se ignora: Room rechazaría esas filas y la app se cerraría.
  */
 fun FotoNube.aCopiaLocal(): CopiaLocal {
+    val idsPlantillas = plantillas.map { it.id }.toSet()
+    val nivelesValidos = niveles.filter { it.plantillaId in idsPlantillas }
     val proyectosLocales = proyectos.map {
-        ProyectoEntity(it.id, it.nombre, it.creadorId, it.plantillaId, it.recompensasActivas != 0)
+        // Si su plantilla ya no existe, el proyecto queda sin estimación de pesos.
+        val plantilla = it.plantillaId?.takeIf { id -> id in idsPlantillas }
+        ProyectoEntity(it.id, it.nombre, it.creadorId, plantilla, it.recompensasActivas != 0)
     }
-    val ciclosLocales = ciclos.mapNotNull { c ->
+    val idsProyectos = proyectosLocales.map { it.id }.toSet()
+    val ciclosLocales = ciclos.filter { it.proyectoId in idsProyectos }.mapNotNull { c ->
         CicloEntity(
             id = c.id,
             proyectoId = c.proyectoId,
@@ -47,8 +54,8 @@ fun FotoNube.aCopiaLocal(): CopiaLocal {
     val idsCiclos = ciclosLocales.map { it.id }.toSet()
 
     // Para cada ciclo, los niveles de la plantilla que usa su proyecto.
-    val plantillaDeProyecto = proyectos.associate { it.id to it.plantillaId }
-    val nivelesDePlantilla = niveles.groupBy { it.plantillaId }
+    val plantillaDeProyecto = proyectosLocales.associate { it.id to it.plantillaId }
+    val nivelesDePlantilla = nivelesValidos.groupBy { it.plantillaId }
     val nivelesDeCiclo = ciclosLocales.associate { c ->
         c.id to nivelesDePlantilla[plantillaDeProyecto[c.proyectoId]].orEmpty()
     }
@@ -94,7 +101,7 @@ fun FotoNube.aCopiaLocal(): CopiaLocal {
         )
     }
 
-    val miembrosLocales = miembros.map { MiembroEntity(it.proyectoId, it.usuarioId) }
+    val miembrosLocales = miembros.filter { it.proyectoId in idsProyectos }.map { MiembroEntity(it.proyectoId, it.usuarioId) }
 
     // Usuarios de la nube, más un "Usuario eliminado" por cada id que se usa y ya no existe.
     val usuariosLocales = usuarios.map { it.aEntidad() }
@@ -111,7 +118,7 @@ fun FotoNube.aCopiaLocal(): CopiaLocal {
     return CopiaLocal(
         usuarios = usuariosLocales + eliminados,
         plantillas = plantillas.map { PlantillaEntity(it.id, it.nombre, it.creadorId, it.creadorNombre) },
-        niveles = niveles.map { NivelPesoEntity(it.id, it.plantillaId, it.etiqueta, it.valor, it.orden) },
+        niveles = nivelesValidos.map { NivelPesoEntity(it.id, it.plantillaId, it.etiqueta, it.valor, it.orden) },
         proyectos = proyectosLocales,
         miembros = miembrosLocales,
         ciclos = ciclosLocales,
