@@ -61,7 +61,9 @@ fun PerfilScreen(
     onVolver: () -> Unit,
     eliminarCuenta: EliminarCuentaUiState = EliminarCuentaUiState(),
     onEliminarCuenta: (contrasena: String) -> Unit = {},
-    onLimpiarErrorEliminarCuenta: () -> Unit = {}
+    onLimpiarErrorEliminarCuenta: () -> Unit = {},
+    onPracticaApi: () -> Unit = {},
+    onPracticaRoom: () -> Unit = {}
 ) {
     var mostrarDialogoEliminar by rememberSaveable { mutableStateOf(false) }
     if (mostrarDialogoEliminar) {
@@ -119,6 +121,18 @@ fun PerfilScreen(
                         usuario = usuario,
                         esActual = entrada == estado.historial.first()
                     )
+                }
+            }
+            // Accesos a los moldes de práctica (Retrofit y Room).
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = Espaciado.pantalla),
+                    horizontalArrangement = Arrangement.spacedBy(Espaciado.pequeno)
+                ) {
+                    OutlinedButton(onClick = onPracticaApi, modifier = Modifier.weight(1f)) { Text("Práctica: API") }
+                    OutlinedButton(onClick = onPracticaRoom, modifier = Modifier.weight(1f)) { Text("Práctica: Room") }
                 }
             }
             item {

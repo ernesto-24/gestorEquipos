@@ -7,6 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
 import com.example.gestorequipos.datos.local.dao.AvatarDao
+import com.example.gestorequipos.datos.local.dao.NotaDao
 import com.example.gestorequipos.datos.local.dao.PlantillaDao
 import com.example.gestorequipos.datos.local.dao.ProyectoDao
 import com.example.gestorequipos.datos.local.dao.SincronizacionDao
@@ -18,6 +19,7 @@ import com.example.gestorequipos.datos.local.entidades.CicloEntity
 import com.example.gestorequipos.datos.local.entidades.EntregaEntity
 import com.example.gestorequipos.datos.local.entidades.MiembroEntity
 import com.example.gestorequipos.datos.local.entidades.NivelPesoEntity
+import com.example.gestorequipos.datos.local.entidades.NotaEntity
 import com.example.gestorequipos.datos.local.entidades.PlantillaEntity
 import com.example.gestorequipos.datos.local.entidades.ProyectoEntity
 import com.example.gestorequipos.datos.local.entidades.TareaEntity
@@ -44,9 +46,11 @@ class Convertidores {
         TareaEntity::class,
         EntregaEntity::class,
         AdjuntoEntity::class,
-        AvatarEntity::class
+        AvatarEntity::class,
+        // Molde de práctica de Room: tabla solo local, no va a la nube.
+        NotaEntity::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = false
 )
 @TypeConverters(Convertidores::class)
@@ -58,6 +62,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun tareaDao(): TareaDao
     abstract fun avatarDao(): AvatarDao
     abstract fun sincronizacionDao(): SincronizacionDao
+    abstract fun notaDao(): NotaDao
 
     companion object {
         private const val NOMBRE = "gestor_equipos.db"
@@ -74,6 +79,7 @@ abstract class AppDatabase : RoomDatabase() {
                     // y deja de cargar los datos de ejemplo. Desde la 7 Room es solo una copia de la nube
                     // (SQLite Cloud). No escribimos una migración: si la BD es de una versión anterior,
                     // Room la borra y la crea de nuevo, y se vuelve a llenar desde la nube.
+                    // La 11 agrega "notas" (molde de práctica, solo en el celular).
                     .fallbackToDestructiveMigration(true)
                     .build()
                     .also { instancia = it }

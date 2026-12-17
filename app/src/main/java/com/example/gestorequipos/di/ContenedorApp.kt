@@ -5,11 +5,14 @@ import android.content.Context
 import com.example.gestorequipos.datos.local.AppDatabase
 import com.example.gestorequipos.datos.local.ArchivosLocales
 import com.example.gestorequipos.datos.remoto.ClienteRetrofit
+import com.example.gestorequipos.datos.remoto.ClienteRetrofitConsejo
 import com.example.gestorequipos.datos.remoto.ClienteSQLiteCloud
 import com.example.gestorequipos.datos.remoto.DiceBearApi
 import com.example.gestorequipos.datos.remoto.UsuariosNube
 import com.example.gestorequipos.datos.repositorio.AvatarRepositorio
+import com.example.gestorequipos.datos.repositorio.ConsejoRepositorio
 import com.example.gestorequipos.datos.repositorio.HistorialAvatarRepositorio
+import com.example.gestorequipos.datos.repositorio.NotaRepositorio
 import com.example.gestorequipos.datos.repositorio.ProyectoRepositorio
 import com.example.gestorequipos.datos.repositorio.SesionRepositorio
 import com.example.gestorequipos.datos.repositorio.SincronizadorNube
@@ -48,6 +51,10 @@ class ContenedorApp(context: Context) {
         HistorialAvatarRepositorio(ClienteSQLiteCloud.api),
         guardarEstiloEnNube = usuariosNube::cambiarEstiloAvatar
     )
+
+    // Moldes de práctica: no tocan la nube ni el sincronizador.
+    val consejoRepositorio = ConsejoRepositorio(ClienteRetrofitConsejo.api)
+    val notaRepositorio = NotaRepositorio(baseDatos.notaDao())
 }
 
 class GestorEquiposApp : Application() {

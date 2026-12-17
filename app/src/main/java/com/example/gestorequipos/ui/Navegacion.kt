@@ -12,8 +12,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.gestorequipos.ui.pantallas.AccesoScreen
 import com.example.gestorequipos.ui.pantallas.CierreCicloScreen
+import com.example.gestorequipos.ui.pantallas.ConsejoScreen
 import com.example.gestorequipos.ui.pantallas.ElegirAvatarScreen
 import com.example.gestorequipos.ui.pantallas.MisProyectosScreen
+import com.example.gestorequipos.ui.pantallas.NotasScreen
 import com.example.gestorequipos.ui.pantallas.PerfilScreen
 import com.example.gestorequipos.ui.pantallas.PremiumScreen
 import com.example.gestorequipos.ui.pantallas.ProyectoScreen
@@ -21,8 +23,10 @@ import com.example.gestorequipos.ui.pantallas.TareaScreen
 import com.example.gestorequipos.ui.viewmodel.AccesoViewModel
 import com.example.gestorequipos.ui.viewmodel.AvatarViewModel
 import com.example.gestorequipos.ui.viewmodel.CierreCicloViewModel
+import com.example.gestorequipos.ui.viewmodel.ConsejoViewModel
 import com.example.gestorequipos.ui.viewmodel.FabricaViewModel
 import com.example.gestorequipos.ui.viewmodel.MisProyectosViewModel
+import com.example.gestorequipos.ui.viewmodel.NotasViewModel
 import com.example.gestorequipos.ui.viewmodel.PerfilViewModel
 import com.example.gestorequipos.ui.viewmodel.PremiumViewModel
 import com.example.gestorequipos.ui.viewmodel.ProyectoViewModel
@@ -36,7 +40,9 @@ enum class Pantalla {
     CIERRE_CICLO,
     PREMIUM,
     PERFIL,
-    ELEGIR_AVATAR
+    ELEGIR_AVATAR,
+    PRACTICA_API,
+    PRACTICA_ROOM
 }
 
 @Composable
@@ -76,7 +82,7 @@ private fun NavegacionPantallas(avatarViewModel: AvatarViewModel) {
     val volver: () -> Unit = {
         pantallaActual = when (pantalla) {
             Pantalla.TAREA, Pantalla.CIERRE_CICLO -> Pantalla.PROYECTO
-            Pantalla.ELEGIR_AVATAR -> Pantalla.PERFIL
+            Pantalla.ELEGIR_AVATAR, Pantalla.PRACTICA_API, Pantalla.PRACTICA_ROOM -> Pantalla.PERFIL
             else -> Pantalla.MIS_PROYECTOS
         }
     }
@@ -200,6 +206,8 @@ private fun NavegacionPantallas(avatarViewModel: AvatarViewModel) {
             PerfilScreen(
                 estado = estado,
                 onCambiarAvatar = { pantallaActual = Pantalla.ELEGIR_AVATAR },
+                onPracticaApi = { pantallaActual = Pantalla.PRACTICA_API },
+                onPracticaRoom = { pantallaActual = Pantalla.PRACTICA_ROOM },
                 onReintentar = vm::recargar,
                 onVolver = volver,
                 eliminarCuenta = eliminarCuenta,
@@ -220,6 +228,29 @@ private fun NavegacionPantallas(avatarViewModel: AvatarViewModel) {
                 estado = estadoAvatar,
                 onPrevisualizar = avatarViewModel::previsualizar,
                 onGuardar = { estilo -> avatarViewModel.guardarEstilo(estilo, alTerminar = volver) },
+                onVolver = volver
+            )
+        }
+
+        // Molde de Retrofit: Consejo del día.
+        Pantalla.PRACTICA_API -> {
+            val vm: ConsejoViewModel = viewModel(factory = FabricaViewModel.general)
+            val estado by vm.estado.collectAsStateWithLifecycle()
+            ConsejoScreen(
+                estado = estado,
+                onOtroConsejo = vm::cargar,
+                onVolver = volver
+            )
+        }
+
+        // Molde de Room: Notas.
+        Pantalla.PRACTICA_ROOM -> {
+            val vm: NotasViewModel = viewModel(factory = FabricaViewModel.general)
+            val notas by vm.notas.collectAsStateWithLifecycle()
+            NotasScreen(
+                notas = notas,
+                onAgregar = vm::agregar,
+                onBorrar = vm::borrar,
                 onVolver = volver
             )
         }
