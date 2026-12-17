@@ -46,7 +46,13 @@ data class XxxDto(
 
 fun XxxDto.toModel() = Xxx(dato1 = campo1 ?: "", dato2 = campo2 ?: "")
 ```
-Cambias: los nombres entre comillas = **exactos del JSON**. Un `@SerializedName` por cada campo que uses.
+📝 **Qué cambiar y de dónde sale:**
+- `Xxx` → tu nombre (ej. `Perro`). Sale del enunciado.
+- `"CAMPO1"`, `"CAMPO2"` → nombres **exactos** de las llaves del JSON que viste en el navegador (ej. `"message"`, `"status"`). Una línea `@SerializedName` por cada campo que quieras usar; los demás del JSON se ignoran.
+- `campo1`, `campo2` → nombre de la variable en Kotlin. Pon el mismo del JSON para no confundirte (ej. `message`, `status`).
+- `String?` → el tipo según el valor del JSON: `"texto"` → `String?`, `12` → `Int?`, `12.5` → `Double?`, `true` → `Boolean?`.
+- En el mapper: `dato1`, `dato2` → los nombres que pondrás en el **Model (paso 4)**; `campo1`, `campo2` → las variables de este DTO.
+- `Xxx` saldrá **rojo** hasta crear el paso 4. Normal.
 
 ### 2. Api → carpeta `datos/remoto` → archivo `XxxApi`
 ```kotlin
@@ -57,7 +63,14 @@ interface XxxApi {
     suspend fun obtener(): XxxDto
 }
 ```
-Cambias: `RUTA`.
+📝 **Qué cambiar y de dónde sale:**
+- `Xxx` → tu nombre.
+- `RUTA` → la **segunda mitad** de la URL, lo que va **después** de la BASE URL, **sin** `/` al inicio.
+  ```
+  https://dog.ceo/  +  api/breeds/image/random
+  └ BASE (paso 3) ┘    └──── RUTA (aquí) ────┘
+  ```
+- ❌ No pongas la URL completa aquí.
 
 ### 3. Cliente → carpeta `datos/remoto` → archivo `ClienteRetrofitXxx`
 ```kotlin
@@ -76,15 +89,25 @@ object ClienteRetrofitXxx {
     }
 }
 ```
-Cambias: `BASE_URL` (**termina en `/`**).
+📝 **Qué cambiar y de dónde sale:**
+- `Xxx` → tu nombre (2 veces: `ClienteRetrofitXxx` y `XxxApi`, también en `XxxApi::class.java`).
+- `"BASE_URL_AQUI/"` → la **primera mitad** de la URL, entre comillas y **terminando en `/`** (ej. `"https://dog.ceo/"`).
+- ❌ **No toques** `.baseUrl(BASE_URL)`: se queda tal cual (es el nombre de la constante de arriba).
+- Todo lo demás es igual siempre.
 
 ### 4. Model → carpeta `modelo` → archivo `Xxx`
+⚠️ Al crear: **Kotlin Class/File → File** (no Java). El archivo debe terminar en **`.kt`**.
 ```kotlin
 data class Xxx(
     val dato1: String,
     val dato2: String
 )
 ```
+📝 **Qué cambiar y de dónde sale:**
+- `Xxx` → tu nombre.
+- `dato1`, `dato2` → **los MISMOS nombres que usaste en el mapper del paso 1** (`Xxx(dato1 = ..., dato2 = ...)`). Si no coinciden, sale rojo.
+  Ej.: mapper `Perro(imagenUrl = ..., estado = ...)` → aquí `val imagenUrl: String`, `val estado: String`.
+- Nombres en español, como quieres que los use la app. Sin `?` (el mapper ya puso `""` si venía null).
 
 ### 5. Repositorio → carpeta `datos/repositorio` → archivo `XxxRepositorio`
 ```kotlin
@@ -96,6 +119,9 @@ class XxxRepositorio(private val api: XxxApi) {
     suspend fun obtener(): Xxx = api.obtener().toModel()
 }
 ```
+📝 **Qué cambiar:** solo `Xxx` → tu nombre (usa **Ctrl+R → Replace All**).
+- Si el JSON tiene "caja" afuera (ver variantes, sección C): `api.obtener().caja.toModel()`.
+- Si es lista `[ ]`: ver sección C.
 
 ### 6. ViewModel → carpeta `ui/viewmodel` → archivo `XxxViewModel`
 ```kotlin
@@ -132,23 +158,26 @@ class XxxViewModel(private val repositorio: XxxRepositorio) : ViewModel() {
     }
 }
 ```
-Solo cambias `Xxx`.
+📝 **Qué cambiar:** solo `Xxx` → tu nombre (**Ctrl+R → Replace All**). Nada más.
 
 ### 7. Conectar en `di/ContenedorApp.kt` (debajo de `val consejoRepositorio = ...`)
 ```kotlin
     val xxxRepositorio = XxxRepositorio(ClienteRetrofitXxx.api)
 ```
+📝 `xxx` minúscula y `Xxx` mayúscula → tu nombre. Si sale rojo → Alt+Enter → Import.
 
 ### 8. Conectar en `ui/viewmodel/FabricaViewModel.kt` (debajo de `initializer { ConsejoViewModel(...) }`)
 ```kotlin
         initializer { XxxViewModel(contenedor().xxxRepositorio) }
 ```
+📝 Igual: `Xxx`/`xxx` → tu nombre. El nombre `xxxRepositorio` debe ser **idéntico** al del paso 7.
 
 ✅ Terminal: `./gradlew assembleDebug`
 
 ---
 
-# B) Base de datos con Room (8 pasos)
+# B)
+Base de datos con Room (8 pasos)
 
 **Antes:** decide el nombre de la tabla y sus columnas (ej. tabla `gastos`: `descripcion`, `monto`).
 
@@ -164,7 +193,12 @@ data class XxxEntity(
     val columna2: Double
 )
 ```
-Cambias: nombre de tabla y columnas (`String` texto, `Int` entero, `Double` decimal, `Boolean` sí/no).
+📝 **Qué cambiar y de dónde sale:**
+- `Xxx` → tu nombre (ej. `Gasto`).
+- `"xxxs"` → nombre de la tabla en minúscula y plural (ej. `"gastos"`). Lo eliges tú o sale del enunciado.
+- `columna1`, `columna2` → los datos que pide el enunciado (ej. `descripcion`, `monto`). Agrega o quita líneas según cuántos datos sean.
+- Tipo de cada columna: `String` texto, `Int` entero, `Double` decimal, `Boolean` sí/no, `Long` fechas/números grandes.
+- ❌ La línea `id` se queda igual.
 
 ### 2. Dao → carpeta `datos/local/dao` → archivo `XxxDao`
 ```kotlin
@@ -185,7 +219,9 @@ interface XxxDao {
     suspend fun borrar(id: Long)
 }
 ```
-Cambias: `xxxs` = el mismo nombre de tabla del paso 1.
+📝 **Qué cambiar:**
+- `Xxx` → tu nombre.
+- `xxxs` (aparece 2 veces, dentro del SQL) → **exactamente** el `tableName` del paso 1 (ej. `gastos`).
 
 ### 3. Registrar en `datos/local/AppDatabase.kt`
 - En `entities = [ ... ]` agrega `XxxEntity::class,`
@@ -194,6 +230,7 @@ Cambias: `xxxs` = el mismo nombre de tabla del paso 1.
 ```kotlin
     abstract fun xxxDao(): XxxDao
 ```
+📝 Está en `datos/local/AppDatabase.kt`. Mira cómo están las otras (`NotaEntity::class`, `notaDao()`) y agrega la tuya igual. **Sin subir la versión la app se cae.**
 
 ### 4. Model → carpeta `modelo` → archivo `Xxx`
 ```kotlin
@@ -203,6 +240,7 @@ Y el mapper (puede ir en el mismo archivo, debajo):
 ```kotlin
 fun XxxEntity.toModel() = Xxx(id, columna1, columna2)
 ```
+📝 **Qué cambiar:** `Xxx` → tu nombre; `columna1, columna2` → **las mismas columnas del paso 1, en el mismo orden**. Si agregaste más columnas, agrégalas aquí también (con su tipo).
 
 ### 5. Repositorio → carpeta `datos/repositorio` → archivo `XxxRepositorio`
 ```kotlin
@@ -218,6 +256,7 @@ class XxxRepositorio(private val dao: XxxDao) {
     suspend fun borrar(id: Long) = dao.borrar(id)
 }
 ```
+📝 **Qué cambiar:** `Xxx` → tu nombre; `columna1, columna2` y sus tipos → los del paso 1. Si `Xxx`/`XxxEntity` salen rojos → Alt+Enter → Import.
 
 ### 6. ViewModel → carpeta `ui/viewmodel` → archivo `XxxViewModel`
 ```kotlin
@@ -238,16 +277,19 @@ class XxxViewModel(private val repositorio: XxxRepositorio) : ViewModel() {
     fun borrar(id: Long) = viewModelScope.launch { repositorio.borrar(id) }
 }
 ```
+📝 **Qué cambiar:** `Xxx` → tu nombre; `columna1, columna2` y tipos → los del paso 1 (en `agregar`).
 
 ### 7. Conectar en `di/ContenedorApp.kt` (debajo de `val notaRepositorio = ...`)
 ```kotlin
     val xxxRepositorio = XxxRepositorio(baseDatos.xxxDao())
 ```
+📝 `xxxDao()` → el nombre de la función que agregaste en el paso 3.
 
 ### 8. Conectar en `ui/viewmodel/FabricaViewModel.kt` (debajo de `initializer { NotasViewModel(...) }`)
 ```kotlin
         initializer { XxxViewModel(contenedor().xxxRepositorio) }
 ```
+📝 Igual que en la API: `Xxx`/`xxx` → tu nombre.
 
 ✅ Terminal: `./gradlew assembleDebug`
 
@@ -290,3 +332,5 @@ suspend fun obtener(@Path("id") id: Int): XxxDto
 | App se cae al abrir | Olvidaste el paso 7 u 8, o no subiste `version` (Room) |
 | Dato llega vacío | El nombre en `@SerializedName` no es igual al del JSON |
 | URL no carga en el navegador | La API está caída → pide otra |
+| Archivo creado como `.java` | Bórralo y créalo con **Kotlin Class/File → File** |
+| Rojo en el Model/mapper | Los nombres del Model (paso 4) no son iguales a los del mapper (paso 1) |
